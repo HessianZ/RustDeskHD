@@ -1698,10 +1698,24 @@ class InputModel {
     _relativeMouse.onWindowFocus();
   }
 
+  static bool shouldHandleHoverPointerKind(
+    ui.PointerDeviceKind kind, {
+    required bool isAndroidPlatform,
+  }) {
+    // Some Android touchpads (e.g. Lenovo Keyboard Pack For Yoga Tab Touchpad)
+    // report SOURCE_MOUSE hover with toolType FINGER. Flutter maps those events
+    // to PointerDeviceKind.touch, which is otherwise only produced by touches
+    // (touch screens do not generate hover), so accept that kind for hover on Android.
+    return kind == ui.PointerDeviceKind.mouse ||
+        (isAndroidPlatform && kind == ui.PointerDeviceKind.touch);
+  }
+
   void onPointHoverImage(PointerHoverEvent e) {
     _stopFling = true;
     if (isViewOnly && !showMyCursor) return;
-    if (e.kind != ui.PointerDeviceKind.mouse) return;
+    if (!shouldHandleHoverPointerKind(e.kind, isAndroidPlatform: isAndroid)) {
+      return;
+    }
 
     // May fix https://github.com/rustdesk/rustdesk/issues/13009
     if (isIOS && e.synthesized && e.position == Offset.zero && e.buttons == 0) {

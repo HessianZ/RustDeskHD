@@ -172,6 +172,9 @@ class CustomTouchGestureRecognizer extends ScaleGestureRecognizer {
       DragEndDetails(velocity: d.velocity);
 
   @override
+  bool isPointerPanZoomAllowed(PointerPanZoomStartEvent event) => false;
+
+  @override
   void rejectGesture(int pointer) {
     super.rejectGesture(pointer);
     switch (_currentState) {
