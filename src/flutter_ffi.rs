@@ -1577,6 +1577,31 @@ pub fn main_load_recent_peers_for_ab(filter: String) -> String {
     "".to_string()
 }
 
+// Manually saved IDs have no PeerConfig until the first successful login.
+#[cfg(any(target_os = "android", test))]
+fn append_saved_ids(peers: &mut Vec<HashMap<&'static str, String>>, favs: Vec<String>) {
+    let mut known: std::collections::HashSet<_> =
+        peers.iter().filter_map(|p| p.get("id").cloned()).collect();
+    for id in favs {
+        if !id.is_empty() && known.insert(id.clone()) {
+            peers.push(HashMap::from([("id", id)]));
+        }
+    }
+}
+
+#[cfg(test)]
+mod saved_id_tests {
+    use super::{append_saved_ids, HashMap};
+
+    #[test]
+    fn keeps_known_peer_info_and_includes_offline_favorites_once() {
+        let known = HashMap::from([("id", "123".to_owned()), ("alias", "Office".to_owned())]);
+        let mut peers = vec![known.clone()];
+        append_saved_ids(&mut peers, ["123", "456", "456"].map(String::from).to_vec());
+        assert_eq!(peers, [known, HashMap::from([("id", "456".to_owned())])]);
+    }
+}
+
 pub fn main_load_fav_peers() {
     let push_to_flutter = |peers| {
         let data = HashMap::from([("name", "load_fav_peers".to_owned()), ("peers", peers)]);
@@ -1612,6 +1637,12 @@ pub fn main_load_fav_peers() {
             .into_iter()
             .map(|(id, _, p)| peer_to_map(id, p))
             .collect();
+        #[cfg(target_os = "android")]
+        let peers = {
+            let mut peers = peers;
+            append_saved_ids(&mut peers, favs);
+            peers
+        };
 
         push_to_flutter(serde_json::ser::to_string(&peers).unwrap_or("".to_owned()));
     } else {

@@ -134,6 +134,13 @@ class _PeerCardState extends State<_PeerCard>
     return peerTabShowNote(widget.tab) && peer.note.isNotEmpty;
   }
 
+  Widget _deviceIcon(Peer peer, double size) {
+    if (isAndroid && widget.tab == PeerTabIndex.fav && peer.platform.isEmpty) {
+      return Icon(Icons.devices_rounded, color: Colors.white, size: size);
+    }
+    return getPlatformImage(peer.platform, size: size);
+  }
+
   makeChild(bool isPortrait, Peer peer) {
     final name = hideUsernameOnCard == true
         ? peer.hostname
@@ -161,8 +168,7 @@ class _PeerCardState extends State<_PeerCard>
             height: isPortrait ? 50 : null,
             child: Stack(
               children: [
-                getPlatformImage(peer.platform, size: isPortrait ? 38 : 30)
-                    .paddingAll(6),
+                _deviceIcon(peer, isPortrait ? 38 : 30).paddingAll(6),
                 if (_shouldBuildPasswordIcon(peer))
                   Positioned(
                     top: 1,
@@ -315,8 +321,7 @@ class _PeerCardState extends State<_PeerCard>
                             children: [
                               Container(
                                 padding: const EdgeInsets.all(6),
-                                child:
-                                    getPlatformImage(peer.platform, size: 60),
+                                child: _deviceIcon(peer, 60),
                               ),
                               Row(
                                 children: [
@@ -1132,7 +1137,9 @@ class FavoritePeerCard extends BasePeerCard {
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
-    if (isMobile || isDesktop || isWebDesktop) {
+    // An ID-only favorite has no persistent PeerConfig to hold an alias yet.
+    if ((isMobile || isDesktop || isWebDesktop) &&
+        !(isAndroid && peer.platform.isEmpty)) {
       menuItems.add(_renameAction(peer.id));
     }
     if (await bind.mainPeerHasPassword(id: peer.id)) {

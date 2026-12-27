@@ -15,7 +15,9 @@ import '../../common/widgets/peer_tab_page.dart';
 import '../../common/widgets/autocomplete.dart';
 import '../../consts.dart';
 import '../../models/model.dart';
+import '../../models/peer_tab_model.dart';
 import '../../models/platform_model.dart';
+import '../widgets/favorite_id_button.dart';
 import 'home_page.dart';
 
 /// Connection page for connecting to a remote peer.
@@ -334,6 +336,25 @@ class _ConnectionPageState extends State<ConnectionPage> {
                         },
                         icon: Icon(Icons.clear, color: MyTheme.darkGray)),
                   )),
+              if (isAndroid)
+                FavoriteIdButton(
+                  controller: _idEditingController,
+                  focusNode: _idFocusNode,
+                  onSaved: () {
+                    final tabs = gFFI.peerTabModel;
+                    final index = PeerTabIndex.fav.index;
+                    if (tabs.isVisibleEnabled[index] &&
+                        !isOptionFixed(kOptionPeerTabIndex) &&
+                        tabs.currentTab != index) {
+                      if (tabs.multiSelectionMode) {
+                        tabs.setMultiSelectionMode(false);
+                      }
+                      tabs.setCurrentTabCachedPeers([]);
+                      tabs.setCurrentTab(index);
+                    }
+                    bind.mainLoadFavPeers();
+                  },
+                ),
               SizedBox(
                 width: 60,
                 height: 60,
