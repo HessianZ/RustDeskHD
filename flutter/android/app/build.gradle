@@ -43,6 +43,10 @@ def defaultApplicationId = useUpstreamAndroidDefaults ? "com.carriez.flutter_hbb
 def defaultAppLabel = useUpstreamAndroidDefaults ? "RustDesk" : "RustDeskHD"
 def resolvedApplicationId = customApplicationId ?: defaultApplicationId
 def resolvedAppLabel = customAppLabel ?: defaultAppLabel
+def hdRelease = System.getenv('RUSTDESK_HD_RELEASE') == '1'
+if (hdRelease && (useUpstreamAndroidDefaults || customApplicationId || customAppLabel)) {
+    throw new GradleException("RustDeskHD releases require the default package and label")
+}
 def resolvedInputServiceLabel = "${resolvedAppLabel} Input"
 
 // Add rustls-platform-verifier Android support
@@ -124,8 +128,9 @@ android {
             "Allow other devices to control your device using virtual touch, when ${resolvedAppLabel} screen sharing is established"
         minSdkVersion 22
         targetSdkVersion 36
-        versionCode flutterVersionCode.toInteger()
-        versionName flutterVersionName
+        // Flutter 3.24.5 adds 2000 for split arm64-v8a APKs (74 -> 2074).
+        versionCode (hdRelease ? 74 : flutterVersionCode.toInteger())
+        versionName (hdRelease ? "0.1.0-beta.1" : flutterVersionName)
     }
 
     signingConfigs {
@@ -139,11 +144,14 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = (!keystorePropertiesFile.exists() && resolvedApplicationId != "com.carriez.flutter_hbb")
-                    ? signingConfigs.debug
-                    : signingConfigs.release
+            // Public builds stay unsigned until the separate apksigner step.
+            if (hdRelease) {
+                signingConfig = null
+            } else {
+                signingConfig = (!keystorePropertiesFile.exists() && resolvedApplicationId != "com.carriez.flutter_hbb")
+                        ? signingConfigs.debug
+                        : signingConfigs.release
+            }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules'
         }
     }
