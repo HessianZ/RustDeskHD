@@ -24,10 +24,15 @@ class _Session extends Fake implements FFI {
   @override
   late final _Input inputModel = _Input(WeakReference<FFI>(this));
   final captures = <bool>[];
+  final guide = <bool?>[];
   bool shortcutService = false;
 
   @override
   Future<bool> invokeMethod(String method, [dynamic arguments]) async {
+    if (method == 'set_shortcut_guide') {
+      guide.add(arguments);
+      return true;
+    }
     if (method == 'shortcut_service_enabled') return shortcutService;
     if (method != 'set_keyboard_capture') throw UnimplementedError(method);
     captures.add(arguments);
@@ -77,6 +82,44 @@ class _Binding extends Fake implements RustdeskImpl {
 }
 
 void main() {
+  testWidgets('legacy shortcut guide follows a focused controllable desktop',
+      (t) async {
+    final session = _Session();
+    platformFFI.setBindingForTesting(_Binding(session));
+    final model = session.ffiModel;
+    model.pi
+      ..platform = kPeerPlatformWindows
+      ..isSet.value = true;
+    model.setPermissions({'keyboard': false});
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final focus = FocusNode();
+    await t.pumpWidget(Focus(
+        focusNode: focus, autofocus: true, child: const SizedBox()));
+    await t.pump();
+    final capture = AndroidKeyboardCapture(session, focus, supported: false);
+    await t.pump();
+    expect(session.guide, isEmpty);
+    model.waitForFirstImage.value = false;
+    await t.pump();
+    expect(session.guide, isEmpty);
+    model.setPermissions({'keyboard': true});
+    model.waitForFirstImage.value = true;
+    await t.pump();
+    expect(session.guide, isEmpty);
+    model.waitForFirstImage.value = false;
+    await t.pump();
+    expect(session.guide, [true]);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(session.guide.last, false);
+    session.shortcutService = true;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(session.captures.last, true);
+    capture.dispose();
+    expect(session.guide.last, isNull);
+    focus.dispose();
+  });
+
   testWidgets('Android Mac modifier mapping follows the peer, not the Tab key',
       (t) async {
     final session = _Session();
@@ -96,6 +139,7 @@ void main() {
     await t.pump();
     var capture = AndroidKeyboardCapture(session, focus, supported: true);
     expect(session.captures, [true]);
+    expect(session.guide, isEmpty);
 
     Future<void> chord(LogicalKeyboardKey key, int hid) async {
       input.sent.clear();

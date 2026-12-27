@@ -22,6 +22,7 @@ class AndroidKeyboardCapture with WidgetsBindingObserver {
   bool _capturing = false;
   bool _tabDown = false;
   bool _ended = false;
+  bool _guideReady = false;
 
   AndroidKeyboardCapture(this.ffi, this.focus, {required this.supported}) {
     focus.addListener(_sync);
@@ -57,7 +58,9 @@ class AndroidKeyboardCapture with WidgetsBindingObserver {
   }
 
   void disable() {
+    if (_ended) return;
     _ended = true;
+    if (!supported) unawaited(ffi.invokeMethod('set_shortcut_guide'));
     enabled.value = false;
     _setActive(false, false);
   }
@@ -80,6 +83,7 @@ class AndroidKeyboardCapture with WidgetsBindingObserver {
   }
 
   void _sync() {
+    if (_ended) return;
     final model = ffi.ffiModel;
     final mac = model.pi.platform == kPeerPlatformMacOS;
     final ready = focus.hasPrimaryFocus &&
@@ -91,6 +95,10 @@ class AndroidKeyboardCapture with WidgetsBindingObserver {
         model.keyboard &&
         !model.viewOnly &&
         (mac || model.isPeerWindows);
+    if (!supported && ready != _guideReady) {
+      _guideReady = ready;
+      unawaited(ffi.invokeMethod('set_shortcut_guide', ready));
+    }
     _setActive(ready && (enabled.value || (mac && swap.value)),
         ready && enabled.value);
   }

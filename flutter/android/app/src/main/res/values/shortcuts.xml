@@ -2,4 +2,12 @@
     <bool name="legacy_keyboard_shortcuts">true</bool>
     <string name="shortcut_service_name">RustDeskHD keyboard shortcuts</string>
     <string name="shortcut_service_description">Filter physical keyboard events during a focused remote desktop session to forward Alt, Meta and their Tab shortcuts. No keystrokes are logged. For Alt+Tab on Mac, turn on Command ⇄ Option in Display Settings.</string>
+    <string name="shortcut_guide_title">Switch remote windows with your keyboard</string>
+    <string name="shortcut_guide_message">If Alt + Tab switches apps on this device, turn on “%1$s” in Accessibility settings. Look under Installed services on some devices.\n\nKey filtering is active only when a controllable remote desktop has focus. The service forwards Alt, Meta and their Tab shortcuts without saving keystrokes.\n\nReturn to the session to use shortcuts. For Alt + Tab on a Mac, enable Command ⇄ Option in Display Settings.</string>
+    <string name="shortcut_guide_open">Open settings</string>
+    <string name="shortcut_guide_later">Later</string>
+    <string name="shortcut_guide_never">Don’t ask again</string>
+    <string name="shortcut_guide_enabled">Keyboard shortcuts are enabled. Return to the remote desktop to use them.</string>
+    <string name="shortcut_guide_disabled">Keyboard shortcuts are off. Try Pass-through to remote in Display Settings.</string>
+    <string name="shortcut_settings_unavailable">Open Accessibility settings manually on this device.</string>
 </resources>

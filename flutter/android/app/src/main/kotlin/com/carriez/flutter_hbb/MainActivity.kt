@@ -81,6 +81,7 @@ class MainActivity : FlutterActivity() {
     private val audioRecordHandle = AudioRecordHandle(this, { false }, { isAudioStart })
     private val touchpadScrollCompat = TouchpadScrollCompat()
     private var syntheticWheel: SyntheticWheelCompat? = null
+    private var shortcutGuide: ShortcutGuide? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -103,8 +104,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) shortcutGuide?.checkKeyboard()
+    }
+
     override fun onResume() {
         super.onResume()
+        shortcutGuide?.onResume()
         val inputPer = InputService.isOpen
         activity.runOnUiThread {
             flutterMethodChannel?.invokeMethod(
@@ -292,6 +299,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        shortcutGuide?.closeSession()
         ShortcutAccessibilityService.capture(this, false)
         documentPicker.close()
         Log.e(logTag, "onDestroy")
@@ -420,14 +428,19 @@ class MainActivity : FlutterActivity() {
                 "shortcut_service_enabled" -> {
                     result.success(ShortcutAccessibilityService.connected)
                 }
-                "open_shortcut_settings" -> {
-                    val intent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                    try {
-                        startActivity(intent)
-                        result.success(true)
-                    } catch (_: android.content.ActivityNotFoundException) {
-                        result.success(false)
+                "set_shortcut_guide" -> {
+                    if (call.arguments == null) {
+                        shortcutGuide?.closeSession()
+                        shortcutGuide = null
+                    } else if (Build.VERSION.SDK_INT < 37) {
+                        if (shortcutGuide == null) shortcutGuide = ShortcutGuide(this)
+                        shortcutGuide?.setReady(call.arguments == true)
                     }
+                    result.success(true)
+                }
+                "open_shortcut_settings" -> {
+                    if (shortcutGuide == null) shortcutGuide = ShortcutGuide(this)
+                    result.success(shortcutGuide?.openSettings())
                 }
                 "set_remote_wheel_compat" -> {
                     syntheticWheel?.reset()
