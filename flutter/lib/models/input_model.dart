@@ -1743,9 +1743,37 @@ class InputModel {
     }
   }
 
+  static ({int x, int y, Offset remainder}) quantizeTrackpadDeltaWithRemainder(
+    Offset delta,
+    Offset remainder,
+  ) {
+    var rx = remainder.dx;
+    var ry = remainder.dy;
+    if ((delta.dx > 0 && rx < 0) || (delta.dx < 0 && rx > 0)) rx = 0.0;
+    if ((delta.dy > 0 && ry < 0) || (delta.dy < 0 && ry > 0)) ry = 0.0;
+    rx += delta.dx;
+    ry += delta.dy;
+    final x = rx.truncate();
+    final y = ry.truncate();
+    return (x: x, y: y, remainder: Offset(rx - x, ry - y));
+  }
+
+  void resetTrackpadScrollState() {
+    _stopFling = true;
+    _fling = false;
+    _flingTimer?.cancel();
+    _flingTimer = null;
+    _trackpadScrollUnsent = Offset.zero;
+    _trackpadLastDelta = Offset.zero;
+  }
+
   void onPointerPanZoomStart(PointerPanZoomStartEvent e) {
     _lastScale = 1.0;
-    _stopFling = true;
+    if (isAndroid) {
+      resetTrackpadScrollState();
+    } else {
+      _stopFling = true;
+    }
     if (isViewOnly) return;
     if (isViewCamera) return;
     if (peerPlatform == kPeerPlatformAndroid) {
@@ -1771,7 +1799,14 @@ class InputModel {
       }
     }
 
-    var delta = e.panDelta * _trackpadSpeedInner;
+    sendTrackpadScrollDelta(e.panDelta);
+  }
+
+  void sendTrackpadScrollDelta(Offset rawDelta) {
+    if (isViewOnly) return;
+    if (isViewCamera) return;
+
+    var delta = rawDelta * _trackpadSpeedInner;
     if (isMacOS && peerPlatform == kPeerPlatformWindows) {
       delta *= _trackpadAdjustMacToWin;
     }
@@ -1785,6 +1820,11 @@ class InputModel {
       x = _trackpadScrollUnsent.dx.truncate();
       y = _trackpadScrollUnsent.dy.truncate();
       _trackpadScrollUnsent -= Offset(x.toDouble(), y.toDouble());
+    } else if (isAndroid) {
+      final q = quantizeTrackpadDeltaWithRemainder(delta, _trackpadScrollUnsent);
+      x = q.x;
+      y = q.y;
+      _trackpadScrollUnsent = q.remainder;
     } else {
       if (x == 0 && y == 0) {
         final thr = 0.1;
@@ -1865,7 +1905,45 @@ class InputModel {
     });
   }
 
+  void _scheduleAndroidFling(double x, double y, Offset remainder) {
+    if (isViewCamera || _stopFling || (x.abs() < 0.5 && y.abs() < 0.5)) {
+      _fling = false;
+      return;
+    }
+    const int delayMs = 16;
+    const double decay = 0.92;
+    _flingTimer = Timer(const Duration(milliseconds: delayMs), () {
+      if (_stopFling) {
+        _fling = false;
+        return;
+      }
+      final nx = x * decay;
+      final ny = y * decay;
+      if (nx.abs() < 0.5 && ny.abs() < 0.5) {
+        _fling = false;
+        return;
+      }
+      final scaled = peerPlatform == kPeerPlatformLinux
+          ? Offset(nx * _trackpadAdjustPeerLinux, ny * _trackpadAdjustPeerLinux)
+          : Offset(nx, ny);
+      final q = quantizeTrackpadDeltaWithRemainder(scaled, remainder);
+      if (q.x != 0 || q.y != 0) {
+        bind.sessionSendMouse(
+            sessionId: sessionId,
+            msg: '{"type": "trackpad", "x": "${q.x}", "y": "${q.y}"}');
+      }
+      _scheduleAndroidFling(nx, ny, q.remainder);
+    });
+  }
+
   void waitLastFlingDone() {
+    if (isAndroid) {
+      _stopFling = true;
+      _fling = false;
+      _flingTimer?.cancel();
+      _flingTimer = null;
+      return;
+    }
     if (_fling) {
       _stopFling = true;
     }
@@ -1901,10 +1979,18 @@ class InputModel {
     if (_trackpadLastDelta.dx.abs() > minFlingValue ||
         _trackpadLastDelta.dy.abs() > minFlingValue) {
       _fling = true;
-      _scheduleFling(
-          _trackpadLastDelta.dx, _trackpadLastDelta.dy, _flingBaseDelay);
+      if (isAndroid) {
+        _scheduleAndroidFling(
+            _trackpadLastDelta.dx, _trackpadLastDelta.dy, Offset.zero);
+      } else {
+        _scheduleFling(
+            _trackpadLastDelta.dx, _trackpadLastDelta.dy, _flingBaseDelay);
+      }
     }
     _trackpadLastDelta = Offset.zero;
+    if (isAndroid) {
+      _trackpadScrollUnsent = Offset.zero;
+    }
   }
 
   // iOS Magic Mouse duplicate event detection.

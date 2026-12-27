@@ -455,4 +455,37 @@ void main() {
     expect(twoFingerUpdates, greaterThan(0));
   });
 
+  test('quantizeTrackpadDeltaWithRemainder preserves total displacement and resets on sign reversal', () {
+    // Slow continuous scroll (0.35 dp * 120 = 42.0 dp): no +185% overspeed.
+    var rem = Offset.zero;
+    var sumSlow = 0;
+    for (var i = 0; i < 120; i++) {
+      final q = InputModel.quantizeTrackpadDeltaWithRemainder(
+          const Offset(0, 0.35), rem);
+      sumSlow += q.y;
+      rem = q.remainder;
+    }
+    expect((sumSlow - 42).abs(), lessThanOrEqualTo(1));
+
+    // Steady scroll (1.8 dp * 120 = 216.0 dp): exact displacement, zero lost pixels.
+    rem = Offset.zero;
+    var sumSteady = 0;
+    for (var i = 0; i < 120; i++) {
+      final q = InputModel.quantizeTrackpadDeltaWithRemainder(
+          const Offset(0, 1.8), rem);
+      sumSteady += q.y;
+      rem = q.remainder;
+    }
+    expect(sumSteady, 216);
+
+    // Direction reversal immediately drops opposite-sign remainder (0-frame reversal lag).
+    final pos = InputModel.quantizeTrackpadDeltaWithRemainder(
+        const Offset(0, 0.9), Offset.zero);
+    expect(pos.y, 0);
+    expect(pos.remainder.dy, closeTo(0.9, 1e-9));
+    final rev = InputModel.quantizeTrackpadDeltaWithRemainder(
+        const Offset(0, -1.2), pos.remainder);
+    expect(rev.y, -1);
+    expect(rev.remainder.dy, closeTo(-0.2, 1e-9));
+  });
 }
