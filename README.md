@@ -34,7 +34,7 @@ RustDeskHD 是面向 Android 平板的 [RustDesk](https://github.com/rustdesk/ru
 
 当前改造聚焦 Android 大屏移动设备与外接触摸板场景，Windows、macOS、Linux、iOS 与 Web 端沿用上游原有实现。
 
-Android 默认构建使用独立包名 `io.github.hessianz.rustdeskhd`、桌面名称 `RustDeskHD` 与无障碍服务名称 `RustDeskHD Input`。应用数据目录与 ContentProvider 权限范围与官方版 `com.carriez.flutter_hbb` 及旧测试版 `com.carriez.flutter_hbb.padtest` 相互隔离，可在同一台设备上独立安装并共存，互不覆盖。内部配置目录与本地配置文件名保持兼容，同包名且同签名升级安装可保留既有连接记录与服务器设置。
+Android 默认构建使用独立包名 `io.github.hessianz.rustdeskhd`，桌面名称为 `RustDeskHD`。应用数据目录与 ContentProvider 权限范围与官方版 `com.carriez.flutter_hbb` 及旧测试版 `com.carriez.flutter_hbb.padtest` 相互隔离，可在同一台设备上独立安装并共存，互不覆盖。内部配置目录与本地配置文件名保持兼容，同包名且同签名升级安装可保留既有连接记录与服务器设置。
 
 ## 核心功能
 
@@ -53,11 +53,24 @@ Android 默认构建使用独立包名 `io.github.hessianz.rustdeskhd`、桌面�
 
 ### 用实体键盘切换远端应用
 
-Android 17 及以上的可控桌面会话默认开启键盘穿透。要让平板处理系统快捷键，展开会话快捷键栏的「…」，关闭「穿透到远端」。部分组合键始终由系统保留。
+| 远端系统 | 实体键盘操作 | 屏幕快捷键 |
+| --- | --- | --- |
+| Windows | 按住 Alt，连按 Tab 选择窗口，松开 Alt 确认 | Alt + Tab |
+| macOS | 按住 Meta（通常是 Windows 徽标键），连按 Tab 选择应用，松开 Meta 确认 | Cmd + Tab |
 
-- **连接 Mac** 时，键盘的 Meta 键（通常是 Windows 徽标键）对应 Command，Alt 对应 Option。按住 Meta 连按 Tab 选择应用，松开确认。按住 Shift 可反向切换。
-- **习惯 Alt + Tab** 时，在显示设置的「键盘」区打开「Command ⇄ Option」。此时 Alt 对应 Command，Meta 对应 Option。设置按远端 Mac 保存。如果同时启用了「交换 Control 键和 Command 键」，两项交换会依次生效。
-- **没有合适的实体按键** 时，可在展开的快捷键栏里点击 Mac 的 Cmd + Tab 或 Windows 的 Alt + Tab。
+按住 Shift 可反向切换。实体键被平板系统占用时，也可以展开会话快捷键栏，点击 Tab 旁的组合键按钮。
+
+**Android 17 及以上** 默认使用系统键盘捕获。若想让平板处理快捷键，展开会话快捷键栏的「…」，关闭「穿透到远端」。部分组合键始终由系统保留。
+
+**Android 16 及更早版本** 如果 Alt + Tab 打开的是平板最近任务，可以启用 r12 新增的无障碍服务。
+
+1. 进入可控制的远程桌面，点左下角关闭键旁的显示器图标，选择 **键盘 → 穿透到远端**。
+2. 在系统无障碍设置中打开 **RustDeskHD 键盘快捷键**。华为 M6 上的入口位于「已安装的服务」。无需开启用于控制平板本身的 `RustDeskHD Input`。
+3. 返回会话，关闭设置菜单，再试一次组合键。要停用此功能，在系统无障碍设置中关闭同一服务。
+
+该服务默认关闭。开启后，RustDeskHD 仅在允许控制且获得焦点的前台桌面会话中请求过滤键盘事件，转发实体 Alt、Meta 及其与 Tab 的组合键。服务不保存按键内容，也不申请读取窗口内容或模拟触屏的权限。
+
+**在 Mac 上使用 Alt + Tab** 时，打开「显示设置 → 键盘 → Command ⇄ Option」。默认情况下 Meta 对应 Command，Alt 对应 Option。交换设置按远端 Mac 保存。若同时启用「交换 Control 键和 Command 键」，两项交换会依次生效。连接 Windows 无需交换键位。
 
 ## 手势与输入对照
 
@@ -96,9 +109,16 @@ Android 17 及以上的可控桌面会话默认开启键盘穿透。要让平板
 - 在横屏显示设置中切换键位，关闭菜单后继续使用实体键盘。
 - 切到系统设置 2 秒后返回，原连接保持正常。分别停留 12 秒和 65 秒后返回，系统已关闭原连接，两次均在回到前台约 1 秒时观察到新连接和画面刷新。恢复时间取决于网络和设备状态。
 
-华为平板 M6（Android 10）已实测迁移自托管服务器配置、保留数据升级，以及直接收藏 Mac 和 Windows 的 ID。断网收藏、去重、冷启动后保留和移除已在 Android 13 模拟器上验证。
+华为平板 M6（Android 10）搭配原厂磁吸键盘，已实测以下操作。
 
-双栏、窄窗、深色主题和放大字号的布局经过 Flutter 组件测试。在 320 dp 宽的窗口中，同时显示七个底栏按钮时，底栏会超出 16 dp。其他平板、手机以及 Windows 和 Linux 被控端的输入表现仍待实机验证。
+- r12 开启「RustDeskHD 键盘快捷键」后，按住左 Alt 连按两次 Tab，Windows 端正常切换窗口。平板保持在远控会话，松手后修饰键状态归零。
+- 这款键盘的地球键上报 Shift + 空格，地球键 + Tab 上报 Shift + 空格 + Tab。RustDeskHD 保留其原有行为，未将地球键映射为 Meta。
+- r11 修复了单指轻点误触右键的问题，实测单指轻点恢复左键。
+- 已验证迁移自托管服务器配置、保留数据升级，以及直接收藏 Mac 和 Windows 的 ID。
+
+断网收藏、去重、冷启动后保留和移除已在 Android 13 模拟器上验证。
+
+双栏、窄窗、深色主题和放大字号的布局经过 Flutter 组件测试。在 320 dp 宽的窗口中，同时显示七个底栏按钮时，底栏会超出 16 dp。旧版 Android 的无障碍快捷键穿透已在 M6 连接 Windows 时验证，连接 Mac 时的表现以及 Linux 被控端的输入体验仍待实测。
 
 ## 开发者构建概览
 
