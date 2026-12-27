@@ -57,35 +57,58 @@ internal class ShortcutGuide(private val activity: MainActivity) : InputManager.
                 inputs.getInputDevice(id)?.let { isShortcutKeyboard(it) } == true
             }) return
 
+        showGuide(automatic = true)
+    }
+
+    fun showGuide(automatic: Boolean = false): Boolean {
+        if (activity.isFinishing || activity.isDestroyed || dialog != null) return false
         stopWatching()
         shown = true
+        val connected = ShortcutAccessibilityService.connected
+        val title = when {
+            connected -> R.string.shortcut_guide_active
+            prefs.getBoolean(WAS_CONNECTED, false) -> R.string.shortcut_guide_restore
+            else -> R.string.shortcut_guide_title
+        }
+        val message = buildString {
+            append(activity.getString(
+                if (connected) R.string.shortcut_guide_usage else R.string.shortcut_guide_message,
+                activity.getString(R.string.shortcut_service_name)))
+            if (Build.MANUFACTURER.equals("Huawei", ignoreCase = true) ||
+                Build.BRAND.equals("Huawei", ignoreCase = true)) {
+                append("\n\n")
+                append(activity.getString(R.string.shortcut_guide_huawei))
+            }
+            append("\n\n")
+            append(activity.getString(R.string.shortcut_guide_scope))
+        }
         val dark = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
         val theme = if (dark) android.R.style.Theme_Material_Dialog_Alert
             else android.R.style.Theme_Material_Light_Dialog_Alert
-        dialog = AlertDialog.Builder(activity, theme)
-            .setTitle(R.string.shortcut_guide_title)
-            .setMessage(activity.getString(R.string.shortcut_guide_message,
-                activity.getString(R.string.shortcut_service_name)))
-            .setPositiveButton(R.string.shortcut_guide_open) { _, _ -> openSettings() }
-            .setNegativeButton(R.string.shortcut_guide_later, null)
-            .setNeutralButton(R.string.shortcut_guide_never) { _, _ ->
+        val builder = AlertDialog.Builder(activity, theme)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(if (connected) R.string.shortcut_guide_manage
+                else R.string.shortcut_guide_open) { _, _ -> openSettings() }
+            .setNegativeButton(if (automatic) R.string.shortcut_guide_later
+                else android.R.string.cancel, null)
+            .setOnDismissListener { dialog = null }
+        if (automatic) {
+            builder.setNeutralButton(R.string.shortcut_guide_never) { _, _ ->
                 prefs.edit().putBoolean(NEVER_ASK, true).apply()
             }
-            .setOnDismissListener { dialog = null }
-            .show()
+        }
+        dialog = builder.show()
+        return true
     }
 
-    fun openSettings(): Boolean {
-        shown = true
-        stopWatching()
-        return try {
+    private fun openSettings() {
+        try {
             activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             returningFromSettings = true
-            true
         } catch (_: android.content.ActivityNotFoundException) {
             Toast.makeText(activity, R.string.shortcut_settings_unavailable, Toast.LENGTH_LONG).show()
-            false
         }
     }
 
@@ -98,6 +121,7 @@ internal class ShortcutGuide(private val activity: MainActivity) : InputManager.
     }
 
     companion object {
+        const val WAS_CONNECTED = "shortcut-service-was-connected"
         private const val NEVER_ASK = "hide-shortcut-guide"
 
         fun isShortcutKeyboard(device: InputDevice): Boolean {

@@ -33,6 +33,9 @@ class ShortcutAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         service = this
+        // A task cleanup can remove the system grant before the next app start.
+        getSharedPreferences(KEY_SHARED_PREFERENCES, MODE_PRIVATE).edit()
+            .putBoolean(ShortcutGuide.WAS_CONNECTED, true).apply()
     }
 
     override fun onUnbind(intent: Intent): Boolean {

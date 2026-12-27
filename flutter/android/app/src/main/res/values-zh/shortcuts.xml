@@ -1,8 +1,14 @@
 <resources>
     <string name="shortcut_service_name">RustDeskHD 键盘快捷键</string>
     <string name="shortcut_service_description">仅在远程桌面获得焦点且允许控制时过滤实体键盘事件，转发 Alt、Meta 及其与 Tab 的组合键。不记录按键内容。使用 Alt+Tab 切换 Mac 应用时，请在显示设置中开启 Command ⇄ Option。</string>
-    <string name="shortcut_guide_title">用外接键盘切换远端窗口</string>
-    <string name="shortcut_guide_message">如果 Alt + Tab 切换了平板应用，请在系统无障碍设置中找到并开启「%1$s」。部分设备会把它列在「已安装的服务」中。\n\n仅在可控制的远程桌面获得焦点时过滤按键，转发 Alt、Meta 及其与 Tab 的组合键，不记录按键内容。\n\n返回会话后即可使用。控制 Mac 时，如需用 Alt + Tab，请在显示设置中开启 Command ⇄ Option。</string>
+    <string name="shortcut_guide_title">用 Alt + Tab 切换远端窗口</string>
+    <string name="shortcut_guide_restore">键盘快捷键已失效，请重新开启</string>
+    <string name="shortcut_guide_active">键盘快捷键已开启</string>
+    <string name="shortcut_guide_manage">管理服务</string>
+    <string name="shortcut_guide_usage">「%1$s」正在运行。关闭菜单后按 Alt + Tab 即可切换 Windows 窗口。切换 Mac 应用时，请开启「Command ⇄ Option」。</string>
+    <string name="shortcut_guide_message">1. 点「前往开启」，在无障碍页面滑到底部。\n2. 打开「已安装的服务」或「下载的服务」，找到「%1$s」。如果已看到该服务，直接点开。\n3. 打开开关，按系统提示确认。返回远控画面，关闭菜单后按 Alt + Tab 试用。\n\n无需开启 RustDeskHD Input。控制 Mac 时请同时开启「Command ⇄ Option」。</string>
+    <string name="shortcut_guide_huawei">华为设备 · 防止清理后失效\n在最近任务中下拉 RustDeskHD 卡片加锁，避免上划清除。若仍失效，可进入「平板管家或手机管家 → 应用启动管理」，将 RustDeskHD 改为手动管理，允许自启动、关联启动和后台活动。</string>
+    <string name="shortcut_guide_scope">仅在可控制的远程桌面获得焦点时转发 Alt、Meta 及其与 Tab 的组合键，不记录按键内容。</string>
     <string name="shortcut_guide_open">前往开启</string>
     <string name="shortcut_guide_later">稍后提醒</string>
     <string name="shortcut_guide_never">不再提示</string>

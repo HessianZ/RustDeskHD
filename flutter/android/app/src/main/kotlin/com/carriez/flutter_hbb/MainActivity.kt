@@ -440,7 +440,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "open_shortcut_settings" -> {
                     if (shortcutGuide == null) shortcutGuide = ShortcutGuide(this)
-                    result.success(shortcutGuide?.openSettings())
+                    result.success(shortcutGuide?.showGuide())
                 }
                 "set_remote_wheel_compat" -> {
                     syntheticWheel?.reset()

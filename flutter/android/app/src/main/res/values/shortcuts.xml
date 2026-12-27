@@ -2,8 +2,14 @@
     <bool name="legacy_keyboard_shortcuts">true</bool>
     <string name="shortcut_service_name">RustDeskHD keyboard shortcuts</string>
     <string name="shortcut_service_description">Filter physical keyboard events during a focused remote desktop session to forward Alt, Meta and their Tab shortcuts. No keystrokes are logged. For Alt+Tab on Mac, turn on Command ⇄ Option in Display Settings.</string>
-    <string name="shortcut_guide_title">Switch remote windows with your keyboard</string>
-    <string name="shortcut_guide_message">If Alt + Tab switches apps on this device, turn on “%1$s” in Accessibility settings. Look under Installed services on some devices.\n\nKey filtering is active only when a controllable remote desktop has focus. The service forwards Alt, Meta and their Tab shortcuts without saving keystrokes.\n\nReturn to the session to use shortcuts. For Alt + Tab on a Mac, enable Command ⇄ Option in Display Settings.</string>
+    <string name="shortcut_guide_title">Switch remote windows with Alt + Tab</string>
+    <string name="shortcut_guide_restore">Keyboard shortcuts are unavailable. Enable them again</string>
+    <string name="shortcut_guide_active">Keyboard shortcuts are enabled</string>
+    <string name="shortcut_guide_manage">Manage service</string>
+    <string name="shortcut_guide_usage">“%1$s” is running. Close the menu and press Alt + Tab to switch Windows apps. For Mac, also enable Command ⇄ Option.</string>
+    <string name="shortcut_guide_message">1. Tap Open settings and scroll down in Accessibility.\n2. Select “%1$s” directly or look under Installed services or Downloaded services.\n3. Turn on the switch and confirm. Return to the session, close the menu and try Alt + Tab.\n\nLeave RustDeskHD Input off. For Mac, also enable Command ⇄ Option.</string>
+    <string name="shortcut_guide_huawei">Keep shortcuts enabled on Huawei devices\nPull down the RustDeskHD card in Recents to lock it. Avoid swiping it away. If the service turns off again, open Optimizer → App launch. Set RustDeskHD to manual management and allow auto-launch, secondary launch and background activity.</string>
+    <string name="shortcut_guide_scope">Only a focused, controllable remote desktop forwards Alt, Meta and their Tab shortcuts. No keystrokes are logged.</string>
     <string name="shortcut_guide_open">Open settings</string>
     <string name="shortcut_guide_later">Later</string>
     <string name="shortcut_guide_never">Don’t ask again</string>
