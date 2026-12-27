@@ -16,6 +16,9 @@ cert.pfx
 *.bak
 *png
 *svg
+!/flutter/assets/rustdeskhd.svg
+!/flutter/android/app/src/main/res/drawable-xxxhdpi/rustdeskhd_*.png
+!/docs/images/android-session-options.png
 *jpg
 sciter.dll
 **pdb

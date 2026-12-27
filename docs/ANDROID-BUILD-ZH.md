@@ -146,6 +146,20 @@ PATH="$FLUTTER_ROOT/bin:$PATH" \
 - 桌面显示名 `RustDeskHD`，无障碍服务名 `RustDeskHD Input`
 - 若存在 `flutter/android/key.properties` 则使用 release 签名，未提供时非官方包名默认使用本机 debug 签名以便本地安装与同签名保留数据升级
 
+### 构建首个 HD 测试版
+
+复现本版时，在第 2 步克隆命令中加入 `--branch v0.1.0-beta.1`。第 6 步编译前可设置 `RUSTFLAGS="--remap-path-prefix=$HOME=/build/home --remap-path-prefix=$PWD=/build/src"` 并导出，避免在 Rust 诊断信息中保留本机路径。
+
+在 `flutter/` 目录使用默认包名和显示名执行以下命令。此模式保留 RustDesk 核心版本 1.5.5，将 Android 版本设为 `0.1.0-beta.1`，ARM64 分包版本号为 2074。
+
+```sh
+RUSTDESK_HD_RELEASE=1 PATH="$FLUTTER_ROOT/bin:$PATH" \
+  GRADLE_OPTS="-Xmx2g -Dorg.gradle.java.home=$JAVA_HOME" \
+  flutter build apk --release --target-platform android-arm64 --split-per-abi
+```
+
+未签名文件位于 `build/app/outputs/apk/release/app-arm64-v8a-release-unsigned.apk`。使用 Android SDK Build Tools 的 `zipalign` 对齐后，用 `apksigner sign` 和自己的专用密钥签名，再运行 `apksigner verify --verbose --print-certs` 核验。后续覆盖安装须沿用相同签名并递增版本号。自行签名的 APK 与项目发布包签名不同，切换前请备份数据。
+
 ### 切回上游默认配置或自定义包名
 
 在 `flutter/` 目录下可通过环境变量或 Gradle 属性覆盖默认设置：
