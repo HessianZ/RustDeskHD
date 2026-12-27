@@ -115,6 +115,8 @@ android {
         applicationId resolvedApplicationId
         manifestPlaceholders += [
             appLabel: resolvedAppLabel,
+            launcherIcon: useUpstreamAndroidDefaults ? "@mipmap/ic_launcher" : "@mipmap/ic_rustdeskhd",
+            roundLauncherIcon: useUpstreamAndroidDefaults ? "@mipmap/ic_launcher" : "@mipmap/ic_rustdeskhd_round",
             inputServiceLabel: resolvedInputServiceLabel,
         ]
         resValue "string", "app_name", resolvedAppLabel

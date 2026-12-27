@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:settings_ui/settings_ui.dart';
@@ -304,7 +305,13 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
           ),
         Align(
           alignment: Alignment.center,
-          child: loadLogo(),
+          child: isAndroid &&
+                  androidDisplayAppName(bind.mainGetAppNameSync()) == 'RustDeskHD'
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: SvgPicture.asset('assets/rustdeskhd.svg', height: 60),
+                )
+              : loadLogo(),
         )
       ],
     ));

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="584" height="584" viewBox="0 0 584 584">
+  <defs>
+    <linearGradient id="blue" x2="0.55" y2="1">
+      <stop stop-color="#004bff"/>
+      <stop offset=".48" stop-color="#000caa"/>
+      <stop offset="1" stop-color="#00034e"/>
+    </linearGradient>
+    <linearGradient id="white" gradientUnits="userSpaceOnUse" x1="100" y1="345" x2="235" y2="253">
+      <stop stop-color="#438bff"/>
+      <stop offset=".4" stop-color="#d6e6ff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="cyan" gradientUnits="userSpaceOnUse" x1="364" y1="345" x2="462" y2="270">
+      <stop stop-color="#12f6fb"/>
+      <stop offset=".65" stop-color="#03d4f8"/>
+      <stop offset="1" stop-color="#009aff"/>
+    </linearGradient>
+    <linearGradient id="fold" x2=".5" y2="1">
+      <stop stop-color="#0023d9"/>
+      <stop offset="1" stop-color="#008aff"/>
+    </linearGradient>
+  </defs>
+  <rect id="background" width="584" height="584" rx="114" fill="url(#blue)"/>
+  <g id="mark">
+    <path fill="url(#fold)" d="M102 350V255L200 365L150 401Z M462 216V310L378 188L414 163Z"/>
+    <path fill="url(#white)" d="M102 254L334 113L304 71L479 73L406 226L377 182L102 350Z"/>
+    <path fill="url(#cyan)" d="M462 216V310L234 451L262 492L85 490L163 337L192 381Z"/>
+    <path fill="#fff" d="M354 429H379V462H410V429H435V516H410V482H379V516H354Z
+      M450 429H490C548 429 548 516 490 516H450Z M474 449V496H488C516 496 516 449 488 449Z"/>
+  </g>
+</svg>
