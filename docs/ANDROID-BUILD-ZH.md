@@ -150,15 +150,36 @@ PATH="$FLUTTER_ROOT/bin:$PATH" \
 
 复现本版时，在第 2 步克隆命令中加入 `--branch v0.1.0-beta.1`。第 6 步编译前可设置 `RUSTFLAGS="--remap-path-prefix=$HOME=/build/home --remap-path-prefix=$PWD=/build/src"` 并导出，避免在 Rust 诊断信息中保留本机路径。
 
-在 `flutter/` 目录使用默认包名和显示名执行以下命令。此模式保留 RustDesk 核心版本 1.5.5，将 Android 版本设为 `0.1.0-beta.1`，ARM64 分包版本号为 2074。
+在 `flutter/` 目录使用默认包名和显示名执行以下命令。此模式保留 RustDesk 核心版本 1.5.5，将 Android 版本设为 `0.1.0-beta.1`，ARM64 分包版本号为 12001。
 
 ```sh
-RUSTDESK_HD_RELEASE=1 PATH="$FLUTTER_ROOT/bin:$PATH" \
+RUSTDESK_HD_VERSION=0.1.0-beta.1 PATH="$FLUTTER_ROOT/bin:$PATH" \
   GRADLE_OPTS="-Xmx2g -Dorg.gradle.java.home=$JAVA_HOME" \
   flutter build apk --release --target-platform android-arm64 --split-per-abi
 ```
 
 未签名文件位于 `build/app/outputs/apk/release/app-arm64-v8a-release-unsigned.apk`。使用 Android SDK Build Tools 的 `zipalign` 对齐后，用 `apksigner sign` 和自己的专用密钥签名，再运行 `apksigner verify --verbose --print-certs` 核验。后续覆盖安装须沿用相同签名并递增版本号。自行签名的 APK 与项目发布包签名不同，切换前请备份数据。
+
+### 用 GitHub Actions 发布
+
+[Android ARM64 工作流](https://github.com/HessianZ/RustDeskHD/actions/workflows/hd-release.yml) 仅在本仓库运行。推送 `main` 或功能分支不会发版。可在 Actions 选择 `main` 手动运行并填写待测标签，验证无签名构建。手动运行不读取签名、不创建 Release。上游多平台标签、Nightly 和 F-Droid 发布任务在此仓库跳过。
+
+1. 管理员先将改动合入 `main`，核实版本、发布说明和构建结果。使用比已发布版本更高的新标签。发布期间保持 `main` 指向同一提交。
+2. 在本地获取最新主线，确认 `origin` 为 `HessianZ/RustDeskHD`。下面以首版为例，后续替换为新版本。只推送这一个标签。
+
+   ```sh
+   git fetch origin main
+   tag=v0.1.0-beta.1
+   git tag "$tag" origin/main
+   git push origin "refs/tags/$tag"
+   ```
+
+3. `vX.Y.Z-beta.N` 生成预发布版，不设为 Latest。`vX.Y.Z` 生成正式版并设为 Latest。X 为 0–999，Y 和 Z 为 0–99，N 为 1–98，不使用前导零。ARM64 版本号按 `2000 + X × 1000000 + Y × 10000 + Z × 100 + N` 计算，正式版 N 取 99。最低版本为 v0.1.0-beta.1。核心协议版本继续使用上游定义。
+4. 在 Releases 下载 APK 和同名校验文件，执行 `sha256sum -c RustDeskHD-v0.1.0-beta.1-arm64-v8a.apk.sha256`。使用 `apksigner verify --verbose --print-certs` 核对 v1、v2、v3 和证书 SHA-256 `a4886799b7310ce91bef20e9d45bd99246bb1e56466dc392ed02b7cc1652edbc`，用 `aapt2 dump badging` 核对包名、版本和 ABI。
+
+**签名准备**。仓库规则限定管理员创建发布标签。仅为 `hd-release` 环境配置标签规则 `v*.*.*`，不允许分支。环境 Secrets 中的 `HD_KEYSTORE` 为专用 PKCS#12 密钥库的 Base64 编码，别名为 `rustdeskhd`，`HD_PASSWORD` 为密钥库与私钥的同一口令。通过标准输入交给 `gh secret set --repo HessianZ/RustDeskHD --env hd-release`，保留受保护的本地备份和独立保存的口令。升级须沿用同一密钥。签名任务只下载未签名 APK，不检出源码。单独的发布任务有写入权限，先创建草稿，回读比对两个附件后再公开。
+
+**重试**。若失败且标签、主线提交未变，也没有同标签 Release 或草稿，可在原运行选择 Re-run all jobs。若已产生草稿，先由管理员检查附件和失败原因，确认仅为本次失败的草稿后再处理。已有公开版本不得覆盖。需要改动源码或工作流时保留原标签，使用新的递增版本。
 
 ### 切回上游默认配置或自定义包名
 
