@@ -93,8 +93,14 @@ jobs:
           cargo install cargo-ndk --version 3.1.2 --locked
           ./flutter/ndk_arm64.sh
       - name: Package and check APK
+        timeout-minutes: 20
         run: |
           set -euo pipefail
+          df -h .
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx3g/' flutter/android/gradle.properties
+          echo 'org.gradle.vfs.watch=false' >> flutter/android/gradle.properties
           jni=flutter/android/app/src/main/jniLibs/arm64-v8a
           mkdir -p "$jni"
           cp target/aarch64-linux-android/release/liblibrustdesk.so "$jni/librustdesk.so"
