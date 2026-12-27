@@ -3418,6 +3418,11 @@ impl LoginConfigHandler {
                 *self.custom_fps.lock().unwrap() = Some(custom_fps as _);
             }
         }
+        #[cfg(target_os = "android")]
+        if self.conn_type == ConnType::DEFAULT_CONN && crate::platform::android_fps::is_hd() {
+            msg.custom_fps = self.android_fps(!crate::using_public_server() || self.direct == Some(true));
+            *self.custom_fps.lock().unwrap() = Some(msg.custom_fps as _);
+        }
         let view_only = self.get_toggle_option("view-only");
         if view_only {
             msg.disable_keyboard = BoolOption::Yes.into();
@@ -3624,7 +3629,20 @@ impl LoginConfigHandler {
         msg_out
     }
 
+    #[cfg(target_os = "android")]
+    fn android_fps(&self, unrestricted: bool) -> i32 {
+        crate::platform::android_fps::target(
+            self.options.get(keys::OPTION_CUSTOM_FPS).map(String::as_str).unwrap_or_default(),
+            || hbb_common::config::UserDefaultConfig::load().get(keys::OPTION_CUSTOM_FPS),
+            unrestricted,
+        )
+    }
+
     pub fn get_option(&self, k: &str) -> String {
+        #[cfg(target_os = "android")]
+        if k == keys::OPTION_CUSTOM_FPS && crate::platform::android_fps::is_hd() {
+            return self.android_fps(true).to_string();
+        }
         if let Some(v) = self.config.options.get(k) {
             v.clone()
         } else {

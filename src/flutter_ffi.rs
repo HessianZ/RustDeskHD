@@ -57,6 +57,13 @@ fn initialize(app_dir: &str, custom_client_config: &str) {
     }
     #[cfg(target_os = "android")]
     {
+        if crate::platform::android_fps::is_hd() {
+            config::DEFAULT_DISPLAY_SETTINGS
+                .write()
+                .unwrap()
+                .entry(keys::OPTION_CUSTOM_FPS.to_owned())
+                .or_insert_with(|| "60".to_owned());
+        }
         // flexi_logger can't work when android_logger initialized.
         #[cfg(debug_assertions)]
         android_logger::init_once(
