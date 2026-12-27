@@ -26,10 +26,29 @@ class AndroidSessionOptions extends StatelessWidget {
     final landscape =
         size.width - insets.horizontal > size.height - insets.vertical;
 
+    final margin = theme.dialogTheme.insetPadding?.horizontal ?? 80;
+    final available = size.width -
+        insets.horizontal -
+        margin -
+        MyTheme.dialogContentPadding().horizontal;
+    final width = available.clamp(0, 1100) / (scale < 1 ? 1 : scale);
+    // Keep the same width budget per column at both landscape breakpoints.
+    const columnWidth = 285;
+    final columns = !landscape
+        ? 1
+        : width >= 3 * columnWidth
+            ? 3
+            : width >= 2 * columnWidth
+                ? 2
+                : 1;
+    final compact = columns == 3 && size.height - insets.vertical < 680;
+
     Widget group(IconData icon, String title, List<Widget> items) {
       return Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+        margin: compact ? EdgeInsets.zero : const EdgeInsets.only(bottom: 12),
+        padding: compact
+            ? const EdgeInsets.fromLTRB(10, 4, 10, 2)
+            : const EdgeInsets.fromLTRB(12, 10, 12, 6),
         decoration: BoxDecoration(
           color: colors.onSurface
               .withOpacity(theme.brightness == Brightness.dark ? .06 : .035),
@@ -44,32 +63,24 @@ class AndroidSessionOptions extends StatelessWidget {
                     style: theme.textTheme.titleSmall
                         ?.copyWith(fontWeight: FontWeight.w600))),
           ]),
-          const SizedBox(height: 4),
+          if (!compact) const SizedBox(height: 4),
           ...items,
         ]),
       );
     }
 
-    final margin = theme.dialogTheme.insetPadding?.horizontal ?? 80;
-    final available = size.width -
-        insets.horizontal -
-        margin -
-        MyTheme.dialogContentPadding().horizontal;
-    final width = available.clamp(0, 1100) / (scale < 1 ? 1 : scale);
-    final columns = !landscape
-        ? 1
-        : width >= 900
-            ? 3
-            : width >= 570
-                ? 2
-                : 1;
     final controls = [
       if (keyboard.isNotEmpty)
         group(Icons.keyboard_outlined, 'Keyboard', keyboard),
       group(Icons.devices_outlined, 'Screen mode', screen),
     ];
     final connection = [
-      if (displays.isNotEmpty) group(Icons.monitor, 'Connection', displays),
+      if (displays.isNotEmpty)
+        group(Icons.monitor, 'Connection', [
+          ...displays,
+          // The connection caption has no built-in ListTile padding.
+          if (compact) const SizedBox(height: 10),
+        ]),
     ];
     final video = [
       group(Icons.image_outlined, 'Image Quality', quality),
@@ -104,13 +115,17 @@ class AndroidSessionOptions extends StatelessWidget {
                     style: theme.textTheme.titleLarge)),
             CloseButton(onPressed: close),
           ]),
-          const SizedBox(height: 8),
+          if (!compact) const SizedBox(height: 8),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (var i = 0; i < columns; i++) ...[
-              if (i > 0) const SizedBox(width: 14),
+              if (i > 0) SizedBox(width: compact ? 10 : 14),
               Expanded(
-                  child: Column(
-                      mainAxisSize: MainAxisSize.min, children: groups[i])),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (var j = 0; j < groups[i].length; j++) ...[
+                  if (compact && j > 0) const SizedBox(height: 8),
+                  groups[i][j],
+                ],
+              ])),
             ],
           ]),
         ]),

@@ -53,4 +53,63 @@ void main() {
     expect(find.text('Command ⇄ Option').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Landscape tablet fits display options without scrolling',
+      (tester) async {
+    platformFFI.setBindingForTesting(_Binding());
+    final view = tester.view;
+    view.devicePixelRatio = 2.5;
+    view.physicalSize = const Size(2560, 1600);
+    addTearDown(view.resetDevicePixelRatio);
+    addTearDown(view.resetPhysicalSize);
+
+    Widget option(String label) => RadioListTile<String>(
+          title: Text(label),
+          value: label,
+          groupValue: 'Auto',
+          visualDensity: VisualDensity.compact,
+          contentPadding: EdgeInsets.zero,
+          onChanged: (_) {},
+        );
+    await tester.pumpWidget(MaterialApp(
+      theme: MyTheme.lightTheme,
+      home: CustomAlertDialog(
+        contentBoxConstraints: const BoxConstraints(maxWidth: 1100),
+        content: AndroidSessionOptions(
+          close: () {},
+          keyboard: const [ListTile(title: Text('Alt + Tab / Meta + Tab'))],
+          screen: [option('Large screen'), option('Small screen')],
+          quality: [for (var i = 0; i < 4; i++) option('Quality $i')],
+          codecs: [
+            for (final codec in ['Auto', 'VP8', 'VP9', 'AV1', 'H264', 'H265'])
+              option(codec),
+          ],
+          general: [for (var i = 0; i < 9; i++) option('Setting $i')],
+          displays: const [
+            Column(children: [
+              Icon(Icons.shield, size: 48),
+              SizedBox(height: 4),
+              Text('加密直连 (TCP)', style: TextStyle(fontSize: 12)),
+            ]),
+          ],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final viewport = find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(Scrollable));
+    expect(
+        tester.state<ScrollableState>(viewport.first).position.maxScrollExtent,
+        0);
+    expect(find.text('H265').hitTestable(), findsOneWidget);
+    expect(find.text('Setting 8').hitTestable(), findsOneWidget);
+    final label = find.text('加密直连 (TCP)');
+    expect(label.hitTestable(), findsOneWidget);
+    final card =
+        find.ancestor(of: label, matching: find.byType(Container)).first;
+    final gap = tester.getBottomLeft(card).dy - tester.getBottomLeft(label).dy;
+    expect(gap, greaterThanOrEqualTo(10));
+    expect(tester.takeException(), isNull);
+  });
 }
