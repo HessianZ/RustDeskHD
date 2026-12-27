@@ -80,6 +80,7 @@ class MainActivity : FlutterActivity() {
     private var isAudioStart = false
     private val audioRecordHandle = AudioRecordHandle(this, { false }, { isAudioStart })
     private val touchpadScrollCompat = TouchpadScrollCompat()
+    private var syntheticWheel: SyntheticWheelCompat? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -141,6 +142,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (syntheticWheel?.consume(ev) == true) return true
         val rewritten = touchpadScrollCompat.rewriteIfNeeded(ev)
         if (rewritten != null) {
             // Flutter maps both ACTION_UP and ACTION_CANCEL to PanZoomEnd.
@@ -426,6 +428,17 @@ class MainActivity : FlutterActivity() {
                     } catch (_: android.content.ActivityNotFoundException) {
                         result.success(false)
                     }
+                }
+                "set_remote_wheel_compat" -> {
+                    syntheticWheel?.reset()
+                    syntheticWheel = if (call.arguments == true) {
+                        SyntheticWheelCompat.create(
+                            resources,
+                            replayTouch = { super.dispatchTouchEvent(it) },
+                            sendScroll = { super.dispatchGenericMotionEvent(it) },
+                        )
+                    } else null
+                    result.success(syntheticWheel != null)
                 }
                 "set_keyboard_capture" -> {
                     result.success(setKeyboardCapture(call.arguments == true))
@@ -1084,6 +1097,11 @@ class MainActivity : FlutterActivity() {
         } else {
             Log.d(logTag, "onVoiceCallClosed success")
         }
+    }
+
+    override fun onPause() {
+        syntheticWheel?.reset()
+        super.onPause()
     }
 
     override fun onStop() {

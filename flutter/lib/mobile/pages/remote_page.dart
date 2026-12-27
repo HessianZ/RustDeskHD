@@ -143,6 +143,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     WakelockManager.enable(_uniqueKey);
     _physicalFocusNode.requestFocus();
     if (isAndroid) {
+      gFFI.invokeMethod("set_remote_wheel_compat", true);
       _capture = AndroidKeyboardCapture(gFFI, _physicalFocusNode,
           supported: androidVersion >= 37);
     }
@@ -195,7 +196,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   Future<void> dispose() async {
-    if (isAndroid) gFFI.ffiModel.endAndroidRecovery();
+    if (isAndroid) {
+      gFFI.invokeMethod("set_remote_wheel_compat", false);
+      gFFI.ffiModel.endAndroidRecovery();
+    }
     _capture?.dispose();
     HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
