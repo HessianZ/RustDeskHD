@@ -979,6 +979,9 @@ void androidChannelInit() {
             AndroidPermissionManager.complete(type, result);
             break;
           }
+        case "cancel_touchpad_scroll":
+          gFFI.inputModel.resetTrackpadScrollState();
+          break;
         case "on_media_projection_canceled":
           {
             gFFI.serverModel.stopService();

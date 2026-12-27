@@ -10,6 +10,7 @@ import 'package:flutter_hbb/common/widgets/gestures.dart';
 import 'package:flutter_hbb/common/widgets/remote_input.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
+import 'package:flutter_hbb/models/android_scroll_momentum.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -54,6 +55,12 @@ class _FfiModel extends Fake implements FfiModel {
 
   @override
   bool get touchMode => false;
+
+  @override
+  bool isAndroidLargeScreenMode = false;
+
+  @override
+  bool get effectiveTouchMode => isAndroidLargeScreenMode;
 
   @override
   bool get keyboard => true;
@@ -132,7 +139,15 @@ class _Session extends Fake implements FFI {
 }
 
 class _RecordingInputModel extends InputModel {
-  _RecordingInputModel(WeakReference<FFI> parent) : super(parent);
+  _RecordingInputModel(WeakReference<FFI> parent, {bool android = false})
+      : _momentum = android ? AndroidScrollMomentum() : null,
+        super(parent);
+
+  final AndroidScrollMomentum? _momentum;
+
+  @override
+  AndroidScrollMomentum? get androidScrollMomentum =>
+      _momentum ?? super.androidScrollMomentum;
 
   final recorded = <(Map<String, dynamic>, Offset)>[];
 
@@ -453,6 +468,117 @@ void main() {
     await f2.up();
     await tester.pump(const Duration(milliseconds: 250));
     expect(twoFingerUpdates, greaterThan(0));
+  });
+
+  testWidgets('Android scroll replay through touch and pan-zoom',
+      (tester) async {
+    final binding = _Binding();
+    platformFFI.setBindingForTesting(binding);
+    final session = _Session();
+    _sessions.add(session);
+    session.ffiModel.isAndroidLargeScreenMode = true;
+    session._inputModel = _RecordingInputModel(WeakReference(session),
+        android: true);
+    await tester.pumpWidget(MaterialApp(
+      home: RawPointerMouseRegion(
+        inputModel: session.inputModel,
+        child: RawTouchGestureDetectorRegion(
+          ffi: session,
+          child: const ColoredBox(
+              color: Colors.transparent, child: SizedBox.expand()),
+        ),
+      ),
+    ));
+
+    final seed = await tester.startGesture(const Offset(100, 100));
+    await tester.pump(const Duration(milliseconds: 150));
+    await seed.cancel();
+    await tester.pumpAndSettle();
+
+    Future<int> replay(bool touch, int step,
+        {int pause = 0,
+        bool reverse = false,
+        bool cancel = false,
+        bool interrupt = false,
+        double speed = 1}) async {
+      await tester.pump(const Duration(milliseconds: 250));
+      binding.sentMouse.clear();
+      const p = Offset(200, 200);
+      final start = tester.binding.clock.now().millisecondsSinceEpoch;
+      Duration time(int ms) => Duration(milliseconds: start + ms);
+      void send(PointerEvent e) => tester.binding.handlePointerEvent(e);
+      final a = touch ? await tester.startGesture(p) : null;
+      final b =
+          touch ? await tester.startGesture(p + const Offset(80, 0)) : null;
+      if (!touch) {
+        send(PointerPanZoomStartEvent(
+            pointer: 42, position: p, timeStamp: time(0)));
+      }
+      var pan = Offset.zero;
+      for (var ms = step; ms <= 240; ms += step) {
+        final delta = Offset(0,
+            step * (ms <= 80 ? 1.0 : speed) * (reverse && ms > 192 ? -1 : 1));
+        pan += delta;
+        await tester.pump(Duration(milliseconds: step));
+        if (touch) {
+          await a!.moveBy(delta, timeStamp: time(ms));
+          await b!.moveBy(delta, timeStamp: time(ms));
+        } else {
+          send(PointerPanZoomUpdateEvent(
+              pointer: 42,
+              position: p,
+              pan: pan,
+              panDelta: delta,
+              timeStamp: time(ms)));
+        }
+      }
+      await tester.pump(Duration(milliseconds: pause));
+      final end = time(240 + pause);
+      final count = binding.sentMouse.length;
+      expect(count, greaterThan(0));
+      if (touch) {
+        if (cancel) {
+          await a!.cancel(timeStamp: end);
+          await b!.cancel(timeStamp: end);
+        } else {
+          await a!.up(timeStamp: end);
+          await b!.up(timeStamp: end);
+        }
+      } else if (cancel) {
+        send(PointerCancelEvent(pointer: 42, position: p, timeStamp: end));
+      } else {
+        send(PointerPanZoomEndEvent(pointer: 42, position: p, timeStamp: end));
+      }
+      if (interrupt) {
+        final finger = await tester.startGesture(p);
+        await finger.cancel();
+      }
+      for (var i = 0; i < 50; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(binding.sentMouse.every((m) => m['type'] == 'trackpad'), isTrue);
+      final tail = binding.sentMouse
+          .skip(count)
+          .fold<int>(0, (v, e) => v + int.parse(e['y']));
+      return tail;
+    }
+
+    // At 1000 logical pixels/s Flutter macOS fast friction travels 165.869 px.
+    final tails = <int>[];
+    for (final touch in [true, false]) {
+      for (final step in [16, 8, 4]) {
+        tails.add(await replay(touch, step));
+      }
+    }
+    expect(tails.toSet(), hasLength(1));
+    expect(tails, everyElement(closeTo(165.869, 1)));
+    for (final touch in [true, false]) {
+      expect(await replay(touch, 8, pause: 100), 0);
+      expect(await replay(touch, 8, speed: 0.04), 0);
+      expect(await replay(touch, 8, reverse: true), closeTo(-165.869, 1));
+      expect(await replay(touch, 8, interrupt: true), 0);
+      expect(await replay(touch, 8, cancel: true), 0);
+    }
   });
 
   test('quantizeTrackpadDeltaWithRemainder preserves total displacement and resets on sign reversal', () {

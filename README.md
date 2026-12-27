@@ -12,7 +12,7 @@ RustDeskHD 是基于开源远程桌面项目 [rustdesk/rustdesk](https://github.
 
 当前改造聚焦 Android 大屏移动设备与外接触摸板场景，Windows、macOS、Linux、iOS 与 Web 端沿用上游原有实现。
 
-Android 默认构建使用独立包名 `com.carriez.flutter_hbb.padtest`、桌面名称 `RustDeskHD` 与无障碍服务名称 `RustDeskHD Input`。应用数据目录与 ContentProvider 权限范围与官方版 `com.carriez.flutter_hbb` 相互隔离，可在同一台设备上独立安装并共存，互不覆盖。内部配置目录与本地配置文件名保持兼容，同一签名升级安装可保留既有连接记录与服务器设置。
+Android 默认构建使用独立包名 `io.github.hessianz.rustdeskhd`、桌面名称 `RustDeskHD` 与无障碍服务名称 `RustDeskHD Input`。应用数据目录与 ContentProvider 权限范围与官方版 `com.carriez.flutter_hbb` 及旧测试版 `com.carriez.flutter_hbb.padtest` 相互隔离，可在同一台设备上独立安装并共存，互不覆盖。内部配置目录与本地配置文件名保持兼容，同包名且同签名升级安装可保留既有连接记录与服务器设置。
 
 ## 核心功能
 
@@ -26,7 +26,7 @@ Android 默认构建使用独立包名 `com.carriez.flutter_hbb.padtest`、桌�
 
 - 支持 Android 磁吸或外接物理触摸板的单指悬停移动、点击与拖动。
 - 物理触摸板双指滑动默认直接发送远端鼠标滚轮，不同时平移本地画面，也不重复发送事件。
-- 滚动链路加入亚像素余数累积与约 60Hz 平滑惯性步进，缓解低速微动丢失与快速滑动后的掉帧感。
+- 大屏触屏双指和物理触摸板共用短窗口速度估算与亚像素余量，抬手后按实际经过时间计算位移。衰减曲线参考 Flutter 3.24.5 的 macOS 滚动物理模型，未用 Mac 硬件轨迹标定。
 - 大屏模式与小屏模式均不抢占或依赖三指手势，为平板系统（如 ZUI）保留内置三指功能。
 
 ## 手势与输入对照
@@ -36,7 +36,7 @@ Android 默认构建使用独立包名 `com.carriez.flutter_hbb.padtest`、桌�
 | 指针移动 | 单指直接定位 | 依触控或鼠标模式而定 | 单指悬停直接移动远端指针 |
 | 左键点击与拖动 | 单指轻点、按住拖动 | 轻点、拖动 | 轻拍或按压点击、按住拖动 |
 | 右键 | 单指长按 | 保持原有右键手势 | 右键点击或双指轻拍（依系统上报） |
-| 双指滑动 | 发送远端滚轮，滚动触点下方内容 | 本地视口平移与捏合缩放 | 发送远端滚轮并带平滑惯性 |
+| 双指滑动 | 发送远端滚轮，滚动触点下方内容并带惯性 | 本地视口平移与捏合缩放 | 发送远端滚轮并带平滑惯性 |
 | 三指手势 | 交由系统处理，应用不拦截 | 交由系统处理，应用不拦截 | 交由系统处理 |
 
 ## 模式切换与首次自托管配置
@@ -60,7 +60,7 @@ Android 默认构建使用独立包名 `com.carriez.flutter_hbb.padtest`、桌�
 
 ### 已完成实机确认
 
-在 Android 17（API 37）大屏平板配合磁吸键盘触摸板、连接运行 RustDesk 1.5.5 的 Mac 被控端环境下，机主在先前同包名（`com.carriez.flutter_hbb.padtest`）测试版中已实机确认以下行为。
+在 Android 17（API 37）大屏平板配合磁吸键盘触摸板、连接运行 RustDesk 1.5.5 的 Mac 被控端环境下，机主在先前（`com.carriez.flutter_hbb.padtest`）测试版中已实机确认以下行为。
 
 - 与官方版 `com.carriez.flutter_hbb` 共存安装并保留各自数据
 - 物理触摸板单指指针移动正常

@@ -125,6 +125,10 @@ class MainActivity : FlutterActivity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val rewritten = touchpadScrollCompat.rewriteIfNeeded(ev)
         if (rewritten != null) {
+            // Flutter maps both ACTION_UP and ACTION_CANCEL to PanZoomEnd.
+            if (ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                flutterMethodChannel?.invokeMethod("cancel_touchpad_scroll", null)
+            }
             try {
                 return super.dispatchTouchEvent(rewritten)
             } finally {

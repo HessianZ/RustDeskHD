@@ -18,6 +18,7 @@ import '../../models/platform_model.dart';
 import '../../models/shortcut_model.dart';
 import '../../models/state_model.dart';
 import '../common/widgets/keyboard_shortcuts/shortcut_utils.dart';
+import 'android_scroll_momentum.dart';
 import 'input_modifier_utils.dart';
 import 'local_flutter_shortcuts.dart';
 import 'wheel_page_scroll.dart';
@@ -411,6 +412,8 @@ class InputModel {
   );
 
   // trackpad
+  final AndroidScrollMomentum? androidScrollMomentum =
+      isAndroid ? AndroidScrollMomentum() : null;
   var _trackpadLastDelta = Offset.zero;
   var _stopFling = true;
   var _fling = false;
@@ -1759,6 +1762,7 @@ class InputModel {
   }
 
   void resetTrackpadScrollState() {
+    androidScrollMomentum?.reset();
     _stopFling = true;
     _fling = false;
     _flingTimer?.cancel();
@@ -1769,7 +1773,7 @@ class InputModel {
 
   void onPointerPanZoomStart(PointerPanZoomStartEvent e) {
     _lastScale = 1.0;
-    if (isAndroid) {
+    if (androidScrollMomentum != null) {
       resetTrackpadScrollState();
     } else {
       _stopFling = true;
@@ -1790,6 +1794,7 @@ class InputModel {
       _lastScale = e.scale;
 
       if (scale != 0) {
+        androidScrollMomentum?.reset();
         bind.sessionSendPointer(
             sessionId: sessionId,
             msg: json.encode(
@@ -1799,10 +1804,10 @@ class InputModel {
       }
     }
 
-    sendTrackpadScrollDelta(e.panDelta);
+    sendTrackpadScrollDelta(e.panDelta, e.timeStamp);
   }
 
-  void sendTrackpadScrollDelta(Offset rawDelta) {
+  void sendTrackpadScrollDelta(Offset rawDelta, Duration time) {
     if (isViewOnly) return;
     if (isViewCamera) return;
 
@@ -1811,8 +1816,12 @@ class InputModel {
       delta *= _trackpadAdjustMacToWin;
     }
     delta = _filterTrackpadDeltaAxis(delta);
+    androidScrollMomentum?.add(time, delta / _trackpadSpeedInner);
     _trackpadLastDelta = delta;
+    _sendTrackpadDelta(delta);
+  }
 
+  void _sendTrackpadDelta(Offset delta) {
     var x = delta.dx.toInt();
     var y = delta.dy.toInt();
     if (peerPlatform == kPeerPlatformLinux) {
@@ -1820,7 +1829,7 @@ class InputModel {
       x = _trackpadScrollUnsent.dx.truncate();
       y = _trackpadScrollUnsent.dy.truncate();
       _trackpadScrollUnsent -= Offset(x.toDouble(), y.toDouble());
-    } else if (isAndroid) {
+    } else if (androidScrollMomentum != null) {
       final q = quantizeTrackpadDeltaWithRemainder(delta, _trackpadScrollUnsent);
       x = q.x;
       y = q.y;
@@ -1905,34 +1914,27 @@ class InputModel {
     });
   }
 
-  void _scheduleAndroidFling(double x, double y, Offset remainder) {
-    if (isViewCamera || _stopFling || (x.abs() < 0.5 && y.abs() < 0.5)) {
-      _fling = false;
-      return;
-    }
-    const int delayMs = 16;
-    const double decay = 0.92;
-    _flingTimer = Timer(const Duration(milliseconds: delayMs), () {
-      if (_stopFling) {
-        _fling = false;
+  void _finishAndroidScroll(Duration time) {
+    final velocity = androidScrollMomentum!.release(time);
+    if (peerPlatform == kPeerPlatformAndroid || isViewOnly || isViewCamera) return;
+    final speed = velocity.distance;
+    final simulation = AndroidScrollMomentum.simulation(speed);
+    if (simulation == null) return;
+    final direction = velocity / speed * _trackpadSpeedInner;
+    final clock = GestureBinding.instance.samplingClock.stopwatch()..start();
+    var previous = 0.0;
+    _stopFling = false;
+    _flingTimer?.cancel();
+    _flingTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+      if (_stopFling || parent.target == null || isViewOnly || isViewCamera) {
+        timer.cancel();
         return;
       }
-      final nx = x * decay;
-      final ny = y * decay;
-      if (nx.abs() < 0.5 && ny.abs() < 0.5) {
-        _fling = false;
-        return;
-      }
-      final scaled = peerPlatform == kPeerPlatformLinux
-          ? Offset(nx * _trackpadAdjustPeerLinux, ny * _trackpadAdjustPeerLinux)
-          : Offset(nx, ny);
-      final q = quantizeTrackpadDeltaWithRemainder(scaled, remainder);
-      if (q.x != 0 || q.y != 0) {
-        bind.sessionSendMouse(
-            sessionId: sessionId,
-            msg: '{"type": "trackpad", "x": "${q.x}", "y": "${q.y}"}');
-      }
-      _scheduleAndroidFling(nx, ny, q.remainder);
+      final seconds = clock.elapsedMicroseconds / Duration.microsecondsPerSecond;
+      final position = simulation.x(seconds);
+      _sendTrackpadDelta(direction * (position - previous));
+      previous = position;
+      if (simulation.isDone(seconds)) timer.cancel();
     });
   }
 
@@ -1968,6 +1970,10 @@ class InputModel {
         msg: json.encode(
             PointerEventToRust(kPointerEventKindTouch, 'scale', 0).toJson()));
 
+    if (androidScrollMomentum != null) {
+      _finishAndroidScroll(e.timeStamp);
+      return;
+    }
     waitLastFlingDone();
     _stopFling = false;
 
@@ -1979,18 +1985,10 @@ class InputModel {
     if (_trackpadLastDelta.dx.abs() > minFlingValue ||
         _trackpadLastDelta.dy.abs() > minFlingValue) {
       _fling = true;
-      if (isAndroid) {
-        _scheduleAndroidFling(
-            _trackpadLastDelta.dx, _trackpadLastDelta.dy, Offset.zero);
-      } else {
-        _scheduleFling(
-            _trackpadLastDelta.dx, _trackpadLastDelta.dy, _flingBaseDelay);
-      }
+      _scheduleFling(
+          _trackpadLastDelta.dx, _trackpadLastDelta.dy, _flingBaseDelay);
     }
     _trackpadLastDelta = Offset.zero;
-    if (isAndroid) {
-      _trackpadScrollUnsent = Offset.zero;
-    }
   }
 
   // iOS Magic Mouse duplicate event detection.
@@ -2026,6 +2024,7 @@ class InputModel {
   }
 
   void onPointDownImage(PointerDownEvent e) {
+    if (androidScrollMomentum != null) resetTrackpadScrollState();
     debugPrint("onPointDownImage ${e.kind}");
     _stopFling = true;
     if (isDesktop) _queryOtherWindowCoords = true;
@@ -2071,6 +2070,11 @@ class InputModel {
   }
 
   void onPointUpImage(PointerUpEvent e) {
+    // ScaleEndDetails has no timestamp. Use the first contact release.
+    if (androidScrollMomentum != null && e.kind == ui.PointerDeviceKind.touch &&
+        parent.target!.ffiModel.isAndroidLargeScreenMode) {
+      _finishAndroidScroll(e.timeStamp);
+    }
     if (isDesktop) _queryOtherWindowCoords = false;
     if (isViewOnly && !showMyCursor) return;
     if (isViewCamera) return;
@@ -2170,6 +2174,7 @@ class InputModel {
   /// scroll deltas that are independent of cursor position. Games and 3D applications
   /// handle scroll events the same way regardless of mouse mode.
   void onPointerSignalImage(PointerSignalEvent e) {
+    if (androidScrollMomentum != null) resetTrackpadScrollState();
     if (isViewOnly) return;
     if (isViewCamera) return;
     if (e is PointerScrollEvent) {

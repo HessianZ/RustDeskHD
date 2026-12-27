@@ -488,7 +488,10 @@ class _RawTouchGestureDetectorRegionState
         _twoFingerScrollCursorSynced = true;
         ffi.cursorModel.move(d.localFocalPoint.dx, d.localFocalPoint.dy);
       }
-      inputModel.sendTrackpadScrollDelta(d.focalPointDelta);
+      if (d.pointerCount == 2) {
+        inputModel.sendTrackpadScrollDelta(
+            d.focalPointDelta, d.sourceTimeStamp ?? Duration.zero);
+      }
       return;
     }
 
@@ -532,7 +535,6 @@ class _RawTouchGestureDetectorRegionState
       _twoFingerScrollActive = false;
       _twoFingerScrollCursorSynced = false;
       _scale = 1;
-      inputModel.resetTrackpadScrollState();
       return;
     }
     if ((isDesktop || isWebDesktop)) {
@@ -664,6 +666,9 @@ class RawPointerMouseRegion extends StatelessWidget {
         onPointerUp?.call(evt);
         inputModel.onPointUpImage(evt);
       },
+      onPointerCancel: inputModel.androidScrollMomentum == null
+          ? null
+          : (_) => inputModel.resetTrackpadScrollState(),
       onPointerMove: inputModel.onPointMoveImage,
       onPointerSignal: inputModel.onPointerSignalImage,
       onPointerPanZoomStart: inputModel.onPointerPanZoomStart,

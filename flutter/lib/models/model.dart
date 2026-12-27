@@ -177,6 +177,7 @@ class FfiModel with ChangeNotifier {
     if (!isAndroid) return;
     await savePersistedAndroidScreenMode(mode);
     if (androidScreenMode.value != mode) {
+      parent.target?.inputModel.resetTrackpadScrollState();
       androidScreenMode.value = mode;
       notifyListeners();
     }
@@ -4427,6 +4428,7 @@ class FFI {
   /// Close the remote session.
   Future<void> close({bool closeSession = true}) async {
     closed = true;
+    if (isAndroid) inputModel.resetTrackpadScrollState();
     if (isWeb) {
       platformFFI.clearVideoFrameCallback();
     }
