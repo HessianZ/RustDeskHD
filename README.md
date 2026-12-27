@@ -1,6 +1,6 @@
 # RustDeskHD
 
-RustDeskHD 是基于开源远程桌面项目 [rustdesk/rustdesk](https://github.com/rustdesk/rustdesk) 派生的分支，面向 Android 平板等大屏移动设备优化远程输入与交互体验。
+RustDeskHD 是面向 Android 平板的 [RustDesk](https://github.com/rustdesk/rustdesk) 社区分支。用手指直接操作远端桌面，用触摸板双指滚动页面，或用实体键盘切换远端应用。设备离线时也能先收藏 ID，切到其他应用再回来时可以自动恢复中断的会话。
 
 本项目遵循上游 [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENCE)，保留上游协议、JNI 导出规范与其他平台原有实现，不增加额外服务器、统计追踪或自动更新机制。
 
@@ -17,6 +17,18 @@ RustDeskHD 是基于开源远程桌面项目 [rustdesk/rustdesk](https://github.
 | ![r7 横屏设置中需要向下滚动查看其余选项](docs/images/android-session-options-r7.png) | ![r8 横屏设置中可直接切换键位、屏幕模式和画质](docs/images/android-session-options-r8.png) |
 
 两图均由对应版本的 Flutter 界面在相同的模拟 Mac 会话中渲染，视口为 1557 × 973 dp。
+
+## 先收藏 ID，稍后再连接
+
+在「连接」页输入远程 ID，点输入框右侧的 **☆ 收藏**。窄屏上只显示星标。设备会出现在本机的「收藏」列表中，点卡片即可发起连接。无需登录地址簿，也无需等对端上线。
+
+![RustDeskHD 连接页，输入框右侧有星标，收藏列表中显示一台未连接的设备](docs/images/android-offline-favorite.png)
+
+上图使用断网的 Android 模拟器和示例 ID。首次连接前，卡片显示通用设备图标。成功连接后可查看设备信息并重命名。重复收藏同一 ID 只保留一张卡片。手动收藏不会新增「最近连接」记录。
+
+## 切回 RustDeskHD 时恢复会话
+
+切到其他应用再返回 RustDeskHD 时，仍然有效的连接会继续使用。如果 Android 在后台关闭了连接，或网络暂时不可用，已建立的会话会在回到前台后自动尝试重连，最多 6 次。等待期间可以取消。主动断开、认证失败或对端拒绝时，自动重试会停止。
 
 ## 适用范围与共存机制
 
@@ -82,6 +94,9 @@ Android 17 及以上的可控桌面会话默认开启键盘穿透。要让平板
 - 触摸板单指移动、按下拖动、双指滚动，以及大屏模式下的触屏双指滚动。
 - 使用 Meta + Tab 切换 Mac 应用，开启键位交换后使用 Alt + Tab 切换。
 - 在横屏显示设置中切换键位，关闭菜单后继续使用实体键盘。
+- 切到系统设置 2 秒后返回，原连接保持正常。分别停留 12 秒和 65 秒后返回，系统已关闭原连接，两次均在回到前台约 1 秒时观察到新连接和画面刷新。恢复时间取决于网络和设备状态。
+
+华为平板 M6（Android 10）已实测迁移自托管服务器配置、保留数据升级，以及直接收藏 Mac 和 Windows 的 ID。断网收藏、去重、冷启动后保留和移除已在 Android 13 模拟器上验证。
 
 双栏、窄窗、深色主题和放大字号的布局经过 Flutter 组件测试。在 320 dp 宽的窗口中，同时显示七个底栏按钮时，底栏会超出 16 dp。其他平板、手机以及 Windows 和 Linux 被控端的输入表现仍待实机验证。
 
