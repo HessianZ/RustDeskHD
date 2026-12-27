@@ -837,5 +837,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("IP blacklisting", "IP 黑名单"),
         ("ip_blacklist_tip", "黑名单中的 IP 和 CIDR 网段即使在白名单中也会被拒绝访问。"),
         ("Use IP blacklisting", "阻止黑名单上的 IP 访问"),
+        ("Screen mode", "屏幕模式"),
+        ("Large screen", "大屏模式"),
+        ("Small screen", "小屏模式"),
+        ("Fit full screen, direct touch, two-finger scroll", "完整适配全屏，单指直触，双指滚动远端"),
+        ("Two-finger pan and pinch zoom viewport", "双指平移视口，捏合缩放画面"),
     ].iter().cloned().collect();
 }

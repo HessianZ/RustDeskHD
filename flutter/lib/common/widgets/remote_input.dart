@@ -102,6 +102,8 @@ class _RawTouchGestureDetectorRegionState
   // `onDoubleTap()` does not provide the position of the tap event.
   Offset _lastPosOfDoubleTapDown = Offset.zero;
   bool _touchModePanStarted = false;
+  bool _twoFingerScrollActive = false;
+  bool _twoFingerScrollCursorSynced = false;
   bool _holdDragPressed = false;
   Offset _doubleFinerTapPosition = Offset.zero;
 
@@ -114,7 +116,8 @@ class _RawTouchGestureDetectorRegionState
   FFI get ffi => widget.ffi;
   FfiModel get ffiModel => widget.ffiModel;
   InputModel get inputModel => widget.inputModel;
-  bool get handleTouch => (isDesktop || isWebDesktop) || ffiModel.touchMode;
+  bool get isLargeScreenMode => ffiModel.isAndroidLargeScreenMode;
+  bool get handleTouch => (isDesktop || isWebDesktop) || ffiModel.effectiveTouchMode;
   SessionID get sessionId => ffi.sessionId;
   bool get canvasLocked => isMobile && ffi.canvasModel.locked;
 
@@ -127,6 +130,11 @@ class _RawTouchGestureDetectorRegionState
   }
 
   bool isNotTouchBasedDevice() {
+    if (isAndroid && lastDeviceKind == null) {
+      // On Android, recognizers are restricted to kTouchBasedDeviceKinds, so
+      // an initial multi-finger gesture before any tap is already touch-based.
+      return false;
+    }
     return !kTouchBasedDeviceKinds.contains(lastDeviceKind);
   }
 
@@ -454,6 +462,16 @@ class _RawTouchGestureDetectorRegionState
     if (isNotTouchBasedDevice()) {
       return;
     }
+    if (isLargeScreenMode) {
+      _twoFingerScrollActive = true;
+      _twoFingerScrollCursorSynced = false;
+      inputModel.resetTrackpadScrollState();
+      if (_touchModePanStarted) {
+        _touchModePanStarted = false;
+        inputModel.sendMouse('up', MouseButtons.left);
+      }
+      return;
+    }
     if (isSpecialHoldDragActive) {
       // Initialize the last focal point to calculate deltas manually.
       _lastSpecialHoldDragFocalPoint = d.focalPoint;
@@ -462,6 +480,15 @@ class _RawTouchGestureDetectorRegionState
 
   onTwoFingerScaleUpdate(ScaleUpdateDetails d) async {
     if (isNotTouchBasedDevice()) {
+      return;
+    }
+
+    if (isLargeScreenMode) {
+      if (!_twoFingerScrollCursorSynced) {
+        _twoFingerScrollCursorSynced = true;
+        ffi.cursorModel.move(d.localFocalPoint.dx, d.localFocalPoint.dy);
+      }
+      inputModel.sendTrackpadScrollDelta(d.focalPointDelta);
       return;
     }
 
@@ -501,6 +528,13 @@ class _RawTouchGestureDetectorRegionState
     if (isNotTouchBasedDevice()) {
       return;
     }
+    if (_twoFingerScrollActive || isLargeScreenMode) {
+      _twoFingerScrollActive = false;
+      _twoFingerScrollCursorSynced = false;
+      _scale = 1;
+      inputModel.resetTrackpadScrollState();
+      return;
+    }
     if ((isDesktop || isWebDesktop)) {
       if (widget.isCamera) return;
       await bind.sessionSendPointer(
@@ -518,7 +552,7 @@ class _RawTouchGestureDetectorRegionState
     }
   }
 
-  get onThreeFingerVerticalDragUpdate => ffi.ffiModel.isPeerAndroid
+  get onThreeFingerVerticalDragUpdate => (isAndroid || ffi.ffiModel.isPeerAndroid)
       ? null
       : (d) {
           _mouseScrollIntegral += d.delta.dy / 4;
@@ -532,11 +566,13 @@ class _RawTouchGestureDetectorRegionState
         };
 
   makeGestures(BuildContext context) {
+    final supportedDevices = isAndroid ? kTouchBasedDeviceKinds : null;
     return <Type, GestureRecognizerFactory>{
       // Official
       TapGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
-              () => TapGestureRecognizer(), (instance) {
+              () => TapGestureRecognizer(supportedDevices: supportedDevices),
+              (instance) {
         instance
           ..onTapDown = onTapDown
           ..onTapUp = onTapUp
@@ -544,14 +580,16 @@ class _RawTouchGestureDetectorRegionState
       }),
       DoubleTapGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
-              () => DoubleTapGestureRecognizer(), (instance) {
+              () => DoubleTapGestureRecognizer(
+                  supportedDevices: supportedDevices), (instance) {
         instance
           ..onDoubleTapDown = onDoubleTapDown
           ..onDoubleTap = onDoubleTap;
       }),
       LongPressGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-              () => LongPressGestureRecognizer(), (instance) {
+              () => LongPressGestureRecognizer(
+                  supportedDevices: supportedDevices), (instance) {
         instance
           ..onLongPressDown = onLongPressDown
           ..onLongPressUp = onLongPressUp
@@ -561,7 +599,8 @@ class _RawTouchGestureDetectorRegionState
       // Customized
       HoldTapMoveGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<HoldTapMoveGestureRecognizer>(
-              () => HoldTapMoveGestureRecognizer(),
+              () => HoldTapMoveGestureRecognizer(
+                  supportedDevices: supportedDevices),
               (instance) => instance
                 ..onHoldDragStart = onHoldDragStart
                 ..onHoldDragUpdate = onHoldDragUpdate
@@ -569,14 +608,16 @@ class _RawTouchGestureDetectorRegionState
                 ..onHoldDragEnd = onHoldDragEnd),
       DoubleFinerTapGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<DoubleFinerTapGestureRecognizer>(
-              () => DoubleFinerTapGestureRecognizer(), (instance) {
+              () => DoubleFinerTapGestureRecognizer(
+                  supportedDevices: supportedDevices), (instance) {
         instance
           ..onDoubleFinerTap = onDoubleFinerTap
           ..onDoubleFinerTapDown = onDoubleFinerTapDown;
       }),
       CustomTouchGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<CustomTouchGestureRecognizer>(
-              () => CustomTouchGestureRecognizer(), (instance) {
+              () => CustomTouchGestureRecognizer(
+                  supportedDevices: supportedDevices), (instance) {
         instance.onOneFingerPanStart =
             (DragStartDetails d) => onOneFingerPanStart(context, d);
         instance

@@ -837,5 +837,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("IP blacklisting", ""),
         ("ip_blacklist_tip", ""),
         ("Use IP blacklisting", "अवरुद्ध IP पतों की सूची का उपयोग करें"),
+        ("Screen mode", ""),
+        ("Large screen", ""),
+        ("Small screen", ""),
+        ("Fit full screen, direct touch, two-finger scroll", ""),
+        ("Two-finger pan and pinch zoom viewport", ""),
     ].iter().cloned().collect();
 }

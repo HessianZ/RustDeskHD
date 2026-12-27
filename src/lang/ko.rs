@@ -837,5 +837,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("IP blacklisting", "IP 차단 목록"),
         ("ip_blacklist_tip", "차단된 IP와 CIDR 서브넷은 화이트리스트에 있더라도 거부됩니다."),
         ("Use IP blacklisting", "IP 차단 목록 사용"),
+        ("Screen mode", ""),
+        ("Large screen", ""),
+        ("Small screen", ""),
+        ("Fit full screen, direct touch, two-finger scroll", ""),
+        ("Two-finger pan and pinch zoom viewport", ""),
     ].iter().cloned().collect();
 }

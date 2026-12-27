@@ -837,5 +837,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("IP blacklisting", "IP ブロックリスト"),
         ("ip_blacklist_tip", "ブロック対象の IP や CIDR サブネットはホワイトリストに含まれていても拒否されます。"),
         ("Use IP blacklisting", "IP ブロックリストを使用する"),
+        ("Screen mode", ""),
+        ("Large screen", ""),
+        ("Small screen", ""),
+        ("Fit full screen, direct touch, two-finger scroll", ""),
+        ("Two-finger pan and pinch zoom viewport", ""),
     ].iter().cloned().collect();
 }

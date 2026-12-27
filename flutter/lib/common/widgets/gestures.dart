@@ -51,6 +51,8 @@ class CustomTouchGestureRecognizer extends ScaleGestureRecognizer {
           _currentState != GestureState.twoFingerScale) {
         onTwoFingerStartDebounce(d);
       } else if (d.pointerCount == 3 &&
+          (onThreeFingerVerticalDragStart != null ||
+              onThreeFingerVerticalDragUpdate != null) &&
           _currentState != GestureState.threeFingerVerticalDrag) {
         _currentState = GestureState.threeFingerVerticalDrag;
         if (onThreeFingerVerticalDragStart != null) {

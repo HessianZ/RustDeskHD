@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/mobile/models/android_screen_mode.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
 import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
@@ -567,7 +568,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                               return Container(
                                 color: MyTheme.canvasColor,
                                 child: withKeyHelpTools(
-                                    inputModel.isPhysicalMouse.value
+                                    !isAndroid &&
+                                            inputModel.isPhysicalMouse.value
                                         ? getBodyForMobile()
                                         : RawTouchGestureDetectorRegion(
                                             child: getBodyForMobile(),
@@ -658,7 +660,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   'Y')
                                 IconButton(
                                   color: Colors.white,
-                                  icon: Icon(gFFI.ffiModel.touchMode
+                                  icon: Icon(gFFI.ffiModel.effectiveTouchMode
                                       ? Icons.touch_app
                                       : Icons.mouse),
                                   onPressed: () => setState(
@@ -728,7 +730,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               showGestureHelp: _showGestureHelp);
         }),
         if (showCursorPaint) CursorPaint(widget.id),
-        if (gFFI.ffiModel.touchMode)
+        if (gFFI.ffiModel.effectiveTouchMode)
           FloatingMouse(
             ffi: gFFI,
           ),
@@ -778,7 +780,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           ];
           // Holding a virtual button while another finger drags needs both pointers in the canvas
           // recognizers (isSpecialHoldDragActive), so these stay inside the gesture region.
-          if (!gFFI.ffiModel.touchMode) {
+          if (!gFFI.ffiModel.effectiveTouchMode) {
             paints.add(FloatingMouseWidgets(
               ffi: gFFI,
             ));
@@ -977,6 +979,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               },
               virtualMouseMode: gFFI.ffiModel.virtualMouseMode,
               inputModel: gFFI.inputModel,
+              androidScreenMode:
+                  isAndroid ? gFFI.ffiModel.androidScreenMode.value : null,
+              onAndroidScreenModeChange: isAndroid
+                  ? (mode) {
+                      gFFI.ffiModel.setAndroidScreenMode(mode);
+                    }
+                  : null,
             )));
   }
 
@@ -1387,23 +1396,87 @@ void showOptions(
         (imageQualityRadios.isNotEmpty ? imageQualityRadios[0].groupValue : '')
             .obs;
     var codec = (codecRadios.isNotEmpty ? codecRadios[0].groupValue : '').obs;
+    final screenModeRadios = <Widget>[
+      if (isAndroid) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 2),
+            child: Text(
+              translate('Screen mode'),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+        ),
+        Obx(() {
+          final currentMode = gFFI.ffiModel.androidScreenMode.value;
+          Widget buildModeTile(AndroidScreenMode mode, String titleKey,
+              String subtitleKey) {
+            return RadioListTile<AndroidScreenMode>(
+              contentPadding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              value: mode,
+              groupValue: currentMode,
+              title: Text(translate(titleKey)),
+              subtitle: Text(
+                translate(subtitleKey),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+              onChanged: (v) {
+                if (v != null) {
+                  gFFI.ffiModel.setAndroidScreenMode(v);
+                }
+              },
+            );
+          }
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              buildModeTile(
+                AndroidScreenMode.large,
+                'Large screen',
+                'Fit full screen, direct touch, two-finger scroll',
+              ),
+              buildModeTile(
+                AndroidScreenMode.small,
+                'Small screen',
+                'Two-finger pan and pinch zoom viewport',
+              ),
+            ],
+          );
+        }),
+        const Divider(color: MyTheme.border),
+      ],
+    ];
     final radios = [
-      for (var e in viewStyleRadios)
-        Obx(() => getRadio<String>(
-            e.child,
-            e.value,
-            viewStyle.value,
-            e.onChanged != null
-                ? (v) {
-                    e.onChanged?.call(v);
-                    if (v != null) viewStyle.value = v;
-                  }
-                : null)),
-      // Show custom scale controls when custom view style is selected
-      Obx(() => viewStyle.value == kRemoteViewStyleCustom
-          ? MobileCustomScaleControls(ffi: gFFI)
-          : const SizedBox.shrink()),
-      const Divider(color: MyTheme.border),
+      ...screenModeRadios,
+      Obx(() => gFFI.ffiModel.isAndroidLargeScreenMode
+          ? const SizedBox.shrink()
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var e in viewStyleRadios)
+                  Obx(() => getRadio<String>(
+                      e.child,
+                      e.value,
+                      viewStyle.value,
+                      e.onChanged != null
+                          ? (v) {
+                              e.onChanged?.call(v);
+                              if (v != null) viewStyle.value = v;
+                            }
+                          : null)),
+                // Show custom scale controls when custom view style is selected
+                Obx(() => viewStyle.value == kRemoteViewStyleCustom
+                    ? MobileCustomScaleControls(ffi: gFFI)
+                    : const SizedBox.shrink()),
+                const Divider(color: MyTheme.border),
+              ],
+            )),
       for (var e in imageQualityRadios)
         Obx(() => getRadio<String>(
             e.child,

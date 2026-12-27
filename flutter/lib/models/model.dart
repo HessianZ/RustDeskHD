@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/mobile/models/android_screen_mode.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/cm_file_model.dart';
@@ -117,6 +118,7 @@ class FfiModel with ChangeNotifier {
   bool? _secure;
   bool? _direct;
   bool _touchMode = false;
+  final androidScreenMode = AndroidScreenMode.small.obs;
   late VirtualMouseMode virtualMouseMode;
   Timer? _timer;
   Timer? _restartReconnectDelayTimer;
@@ -159,6 +161,27 @@ class FfiModel with ChangeNotifier {
   bool get inputBlocked => _inputBlocked;
 
   bool get touchMode => _touchMode;
+
+  bool get isAndroidLargeScreenMode =>
+      isAndroid && androidScreenMode.value == AndroidScreenMode.large;
+
+  bool get effectiveTouchMode => isAndroidLargeScreenMode || _touchMode;
+
+  void loadAndroidScreenMode({double? shortestSideDp}) {
+    if (!isAndroid) return;
+    androidScreenMode.value =
+        loadPersistedAndroidScreenMode(shortestSideDp: shortestSideDp);
+  }
+
+  Future<void> setAndroidScreenMode(AndroidScreenMode mode) async {
+    if (!isAndroid) return;
+    await savePersistedAndroidScreenMode(mode);
+    if (androidScreenMode.value != mode) {
+      androidScreenMode.value = mode;
+      notifyListeners();
+    }
+    await parent.target?.canvasModel.updateViewStyle(force: true);
+  }
 
   bool get isPeerAndroid => _pi.platform == kPeerPlatformAndroid;
   bool get isPeerMobile => isPeerAndroid;
@@ -1413,6 +1436,7 @@ class FfiModel with ChangeNotifier {
       }
     }
     if (isMobile) {
+      loadAndroidScreenMode();
       virtualMouseMode.loadOptions();
     }
     if (connType == ConnType.fileTransfer) {
@@ -2394,17 +2418,22 @@ class CanvasModel with ChangeNotifier {
 
   updateSize() => _size = getSize();
 
-  updateViewStyle({refreshMousePos = true, notify = true}) async {
+  bool get isAndroidLargeScreenMode =>
+      parent.target?.ffiModel.isAndroidLargeScreenMode ?? false;
+
+  updateViewStyle({refreshMousePos = true, notify = true, bool force = false}) async {
     final style = await bind.sessionGetViewStyle(sessionId: sessionId);
     if (style == null) {
       return;
     }
+    final effectiveStyle =
+        isAndroidLargeScreenMode ? kRemoteViewStyleAdaptive : style;
 
     updateSize();
     final displayWidth = getDisplayWidth();
     final displayHeight = getDisplayHeight();
     final viewStyle = ViewStyle(
-      style: style,
+      style: effectiveStyle,
       width: size.width,
       height: size.height,
       displayWidth: displayWidth,
@@ -2416,9 +2445,10 @@ class CanvasModel with ChangeNotifier {
     // ViewStyle fields and is not captured by the equality check. Therefore, we must
     // allow updates to proceed when style == kRemoteViewStyleCustom, even if the
     // rest of the ViewStyle fields are unchanged.
-    if (_lastViewStyle == viewStyle &&
+    if (!force &&
+        _lastViewStyle == viewStyle &&
         _devicePixelRatio == ui.window.devicePixelRatio &&
-        style != kRemoteViewStyleCustom) {
+        effectiveStyle != kRemoteViewStyleCustom) {
       return;
     }
     if (_lastViewStyle.style != viewStyle.style) {
@@ -2428,7 +2458,7 @@ class CanvasModel with ChangeNotifier {
     _scale = viewStyle.scale;
 
     // Apply custom scale percent when in Custom mode
-    if (style == kRemoteViewStyleCustom) {
+    if (effectiveStyle == kRemoteViewStyleCustom) {
       try {
         _scale = await getSessionCustomScale(sessionId);
       } catch (e, stack) {
@@ -2440,9 +2470,9 @@ class CanvasModel with ChangeNotifier {
 
     _devicePixelRatio = ui.window.devicePixelRatio;
     if (kIgnoreDpi) {
-      if (style == kRemoteViewStyleOriginal) {
+      if (effectiveStyle == kRemoteViewStyleOriginal) {
         _scale = 1.0 / _devicePixelRatio;
-      } else if (_scale != 0 && style == kRemoteViewStyleCustom) {
+      } else if (_scale != 0 && effectiveStyle == kRemoteViewStyleCustom) {
         _scale /= _devicePixelRatio;
       }
     }
@@ -2457,7 +2487,7 @@ class CanvasModel with ChangeNotifier {
     if (!isMobile && refreshMousePos) {
       parent.target?.inputModel.refreshMousePos();
     }
-    tryUpdateScrollStyle(Duration.zero, style);
+    tryUpdateScrollStyle(Duration.zero, effectiveStyle);
   }
 
   _resetCanvasOffset(int displayWidth, int displayHeight) {
@@ -2567,6 +2597,7 @@ class CanvasModel with ChangeNotifier {
   }
 
   void moveDesktopMouse(double x, double y) {
+    if (isAndroidLargeScreenMode) return;
     if (size.width == 0 || size.height == 0) {
       return;
     }
@@ -2721,6 +2752,7 @@ class CanvasModel with ChangeNotifier {
   }
 
   panX(double dx) {
+    if (isAndroidLargeScreenMode) return;
     _x += dx;
     if (isMobile) {
       isMobileCanvasChanged = true;
@@ -2738,6 +2770,7 @@ class CanvasModel with ChangeNotifier {
   }
 
   panY(double dy) {
+    if (isAndroidLargeScreenMode) return;
     _y += dy;
     if (isMobile) {
       isMobileCanvasChanged = true;
@@ -2747,6 +2780,7 @@ class CanvasModel with ChangeNotifier {
 
   // mobile only
   updateScale(double v, Offset focalPoint) {
+    if (isAndroidLargeScreenMode) return;
     if (parent.target?.imageModel.image == null) return;
     final s = _scale;
     _scale *= v;
@@ -2833,9 +2867,13 @@ class CanvasModel with ChangeNotifier {
     }
     _timerMobileRestoreCanvasOffset = Timer(Duration(milliseconds: 100), () {
       updateSize();
-      _x = targetOffset.dx;
-      _y = targetOffset.dy;
-      _scale = targetScale;
+      if (isAndroidLargeScreenMode) {
+        _resetCanvasOffset(getDisplayWidth(), getDisplayHeight());
+      } else {
+        _x = targetOffset.dx;
+        _y = targetOffset.dy;
+        _scale = targetScale;
+      }
       _offsetBeforeMobileSoftKeyboard = null;
       _scaleBeforeMobileSoftKeyboard = null;
       notifyListeners();
@@ -3289,7 +3327,7 @@ class CursorModel with ChangeNotifier {
     }
 
     // For help tools rectangle, only block touch event when in touch mode.
-    if (!(parent.target?.ffiModel.touchMode ?? false)) {
+    if (!(parent.target?.ffiModel.effectiveTouchMode ?? false)) {
       return false;
     }
     if (_keyHelpToolsRect != null &&

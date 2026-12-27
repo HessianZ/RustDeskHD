@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/mobile/models/android_screen_mode.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:get/get.dart';
@@ -35,6 +36,7 @@ class GestureIcons {
 }
 
 typedef OnTouchModeChange = void Function(bool);
+typedef OnAndroidScreenModeChange = void Function(AndroidScreenMode);
 
 class GestureHelp extends StatefulWidget {
   GestureHelp(
@@ -42,28 +44,38 @@ class GestureHelp extends StatefulWidget {
       required this.touchMode,
       required this.onTouchModeChange,
       required this.virtualMouseMode,
-      this.inputModel})
+      this.inputModel,
+      this.androidScreenMode,
+      this.onAndroidScreenModeChange})
       : super(key: key);
   final bool touchMode;
   final OnTouchModeChange onTouchModeChange;
   final VirtualMouseMode virtualMouseMode;
   final InputModel? inputModel;
+  final AndroidScreenMode? androidScreenMode;
+  final OnAndroidScreenModeChange? onAndroidScreenModeChange;
 
   @override
   State<StatefulWidget> createState() =>
-      _GestureHelpState(touchMode, virtualMouseMode);
+      _GestureHelpState(touchMode, virtualMouseMode, androidScreenMode);
 }
 
 class _GestureHelpState extends State<GestureHelp> {
   late int _selectedIndex;
   late bool _touchMode;
+  AndroidScreenMode? _androidScreenMode;
   final VirtualMouseMode _virtualMouseMode;
 
-  _GestureHelpState(bool touchMode, VirtualMouseMode virtualMouseMode)
-      : _virtualMouseMode = virtualMouseMode {
+  _GestureHelpState(bool touchMode, VirtualMouseMode virtualMouseMode,
+      AndroidScreenMode? androidScreenMode)
+      : _virtualMouseMode = virtualMouseMode,
+        _androidScreenMode = androidScreenMode {
     _touchMode = touchMode;
     _selectedIndex = _touchMode ? 1 : 0;
   }
+
+  bool get _isLargeScreenMode =>
+      _androidScreenMode == AndroidScreenMode.large;
 
   /// Helper to exit relative mouse mode when certain conditions are met.
   /// This reduces code duplication across multiple UI callbacks.
@@ -94,7 +106,55 @@ class _GestureHelpState extends State<GestureHelp> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ToggleSwitch(
+                      if (_androidScreenMode != null &&
+                          widget.onAndroidScreenModeChange != null) ...[
+                        ToggleSwitch(
+                          initialLabelIndex: _isLargeScreenMode ? 0 : 1,
+                          activeFgColor: Colors.white,
+                          inactiveFgColor: Colors.white60,
+                          activeBgColor: [MyTheme.accent],
+                          inactiveBgColor: Theme.of(context).hintColor,
+                          totalSwitches: 2,
+                          minWidth: 150,
+                          fontSize: 15,
+                          iconSize: 18,
+                          labels: [
+                            translate('Large screen'),
+                            translate('Small screen'),
+                          ],
+                          icons: [Icons.tablet_android, Icons.phone_android],
+                          onToggle: (index) {
+                            final next = index == 0
+                                ? AndroidScreenMode.large
+                                : AndroidScreenMode.small;
+                            if (_androidScreenMode != next) {
+                              setState(() {
+                                _androidScreenMode = next;
+                              });
+                              widget.onAndroidScreenModeChange?.call(next);
+                              _exitRelativeMouseModeIf(
+                                  next == AndroidScreenMode.large);
+                            }
+                          },
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6.0, bottom: 10.0),
+                          child: SizedBox(
+                            width: 300,
+                            child: Text(
+                              translate(_isLargeScreenMode
+                                  ? 'Fit full screen, direct touch, two-finger scroll'
+                                  : 'Two-finger pan and pinch zoom viewport'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(context).hintColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (!_isLargeScreenMode)
+                        ToggleSwitch(
                         initialLabelIndex: _selectedIndex,
                         activeFgColor: Colors.white,
                         inactiveFgColor: Colors.white60,
@@ -150,7 +210,8 @@ class _GestureHelpState extends State<GestureHelp> {
                           ],
                         ),
                       ),
-                      if (_touchMode && _virtualMouseMode.showVirtualMouse)
+                      if ((_isLargeScreenMode || _touchMode) &&
+                          _virtualMouseMode.showVirtualMouse)
                         Padding(
                           // Indent "Virtual mouse size"
                           padding: const EdgeInsets.only(left: 24.0),
@@ -200,7 +261,9 @@ class _GestureHelpState extends State<GestureHelp> {
                             ),
                           ),
                         ),
-                      if (!_touchMode && _virtualMouseMode.showVirtualMouse)
+                      if (!_isLargeScreenMode &&
+                          !_touchMode &&
+                          _virtualMouseMode.showVirtualMouse)
                         Transform.translate(
                           offset: const Offset(-10.0, -12.0),
                           child: Padding(
@@ -240,7 +303,8 @@ class _GestureHelpState extends State<GestureHelp> {
                               )),
                         ),
                       // Relative mouse mode option - only visible when joystick is shown
-                      if (!_touchMode &&
+                      if (!_isLargeScreenMode &&
+                          !_touchMode &&
                           _virtualMouseMode.showVirtualMouse &&
                           _virtualMouseMode.showVirtualJoystick &&
                           widget.inputModel != null)
@@ -279,7 +343,7 @@ class _GestureHelpState extends State<GestureHelp> {
                     child: Wrap(
                   spacing: space,
                   runSpacing: 2 * space,
-                  children: _touchMode
+                  children: _isLargeScreenMode
                       ? [
                           GestureInfo(
                               width,
@@ -298,9 +362,33 @@ class _GestureHelpState extends State<GestureHelp> {
                               translate("Mouse Drag")),
                           GestureInfo(
                               width,
-                              GestureIcons.iconGestureFThreeFingers,
-                              translate("Three-Finger vertically"),
+                              GestureIcons.iconGestureFDrag,
+                              translate("Two-Finger Move"),
                               translate("Mouse Wheel")),
+                        ]
+                      : _touchMode
+                      ? [
+                          GestureInfo(
+                              width,
+                              GestureIcons.iconMobileTouch,
+                              translate("One-Finger Tap"),
+                              translate("Left Mouse")),
+                          GestureInfo(
+                              width,
+                              GestureIcons.iconGesturePressHold,
+                              translate("One-Long Tap"),
+                              translate("Right Mouse")),
+                          GestureInfo(
+                              width,
+                              GestureIcons.iconGestureFSwipeRight,
+                              translate("One-Finger Move"),
+                              translate("Mouse Drag")),
+                          if (!isAndroid)
+                            GestureInfo(
+                                width,
+                                GestureIcons.iconGestureFThreeFingers,
+                                translate("Three-Finger vertically"),
+                                translate("Mouse Wheel")),
                           GestureInfo(
                               width,
                               GestureIcons.iconGestureFDrag,
@@ -328,11 +416,12 @@ class _GestureHelpState extends State<GestureHelp> {
                               GestureIcons.iconGestureFSwipeRight,
                               translate("Double Tap & Move"),
                               translate("Mouse Drag")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGestureFThreeFingers,
-                              translate("Three-Finger vertically"),
-                              translate("Mouse Wheel")),
+                          if (!isAndroid)
+                            GestureInfo(
+                                width,
+                                GestureIcons.iconGestureFThreeFingers,
+                                translate("Three-Finger vertically"),
+                                translate("Mouse Wheel")),
                           GestureInfo(
                               width,
                               GestureIcons.iconGestureFDrag,
