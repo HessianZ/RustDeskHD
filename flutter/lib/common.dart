@@ -1470,21 +1470,23 @@ String readableFileSize(double size) {
   }
 }
 
-/// Flutter can't not catch PointerMoveEvent when size is 1
-/// This will happen in Android AccessibilityService Input
-/// android can't init dispatching size yet ,see: https://stackoverflow.com/questions/59960451/android-accessibility-dispatchgesture-is-it-possible-to-specify-pressure-for-a
-/// use this temporary solution until flutter or android fixes the bug
+/// Compatibility fallback for Android AccessibilityService input.
 class AccessibilityListener extends StatelessWidget {
   final Widget? child;
   static final offset = 100;
 
   AccessibilityListener({this.child});
 
+  // Real contacts can also have size 1. Replaying one already handled by
+  // the touch recognizers turns a single tap into a two-finger right click.
+  static bool _needsReplay(PointerEvent event) =>
+      event.size == 1 && !kTouchBasedDeviceKinds.contains(event.kind);
+
   @override
   Widget build(BuildContext context) {
     return Listener(
         onPointerDown: (evt) {
-          if (evt.size == 1) {
+          if (_needsReplay(evt)) {
             GestureBinding.instance.handlePointerEvent(PointerAddedEvent(
                 pointer: evt.pointer + offset, position: evt.position));
             GestureBinding.instance.handlePointerEvent(PointerDownEvent(
@@ -1494,7 +1496,7 @@ class AccessibilityListener extends StatelessWidget {
           }
         },
         onPointerUp: (evt) {
-          if (evt.size == 1) {
+          if (_needsReplay(evt)) {
             GestureBinding.instance.handlePointerEvent(PointerUpEvent(
                 pointer: evt.pointer + offset,
                 size: 0.1,
@@ -1504,7 +1506,7 @@ class AccessibilityListener extends StatelessWidget {
           }
         },
         onPointerMove: (evt) {
-          if (evt.size == 1) {
+          if (_needsReplay(evt)) {
             GestureBinding.instance.handlePointerEvent(PointerMoveEvent(
                 pointer: evt.pointer + offset,
                 size: 0.1,

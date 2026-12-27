@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_hbb/common.dart' show SessionID;
+import 'package:flutter_hbb/common.dart' show AccessibilityListener, SessionID;
 import 'package:flutter_hbb/common/widgets/gestures.dart';
 import 'package:flutter_hbb/common/widgets/remote_input.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -292,6 +292,7 @@ void main() {
     session._inputModel = input;
 
     await tester.pumpWidget(MaterialApp(
+      builder: (_, child) => AccessibilityListener(child: child),
       home: RawPointerMouseRegion(
         inputModel: input,
         child: RawTouchGestureDetectorRegion(
@@ -316,6 +317,21 @@ void main() {
       binding.sentMouse.map((m) => (m['type'], m['buttons'])).toList(),
       [('down', 'left'), ('up', 'left')],
     );
+
+    // A full-size contact on the Huawei M6 is still a single finger.
+    binding.sentMouse.clear();
+    const position = Offset(320, 200);
+    tester.binding.handlePointerEvent(const PointerDownEvent(
+        pointer: 4, size: 1, position: position));
+    await tester.pump(const Duration(milliseconds: 71));
+    tester.binding.handlePointerEvent(const PointerUpEvent(
+        pointer: 4, size: 1, position: position));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      binding.sentMouse.map((m) => (m['type'], m['buttons'])).toList(),
+      [('down', 'left'), ('up', 'left')],
+    );
+    expect(session.cursorModel.movedTo.last, position);
   });
 
   testWidgets('three-finger gesture is not claimed when three-finger callback is disabled',
