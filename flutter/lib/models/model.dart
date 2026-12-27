@@ -13,6 +13,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/models/android_screen_mode.dart';
+import 'package:flutter_hbb/mobile/models/android_session_recovery.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/cm_file_model.dart';
@@ -124,6 +125,7 @@ class FfiModel with ChangeNotifier {
   Timer? _restartReconnectDelayTimer;
   var _reconnects = 1;
   DateTime? _offlineReconnectStartTime;
+  AndroidSessionRecovery? androidRecovery;
   bool _androidDocumentPickerActive = false;
   bool _androidDocumentPickerInterruptedConnection = false;
   bool _viewOnly = false;
@@ -273,6 +275,7 @@ class FfiModel with ChangeNotifier {
   bool get keyboard => _permissions['keyboard'] != false;
 
   clear() {
+    endAndroidRecovery();
     _pi = PeerInfo();
     lastUserDisplay = null;
     _cancelPendingMonitorRestore();
@@ -354,7 +357,9 @@ class FfiModel with ChangeNotifier {
 
   // todo: why called by two position
   StreamEventHandler startEventListener(SessionID sessionId, String peerId) {
+    final recovery = androidRecovery;
     return (evt) async {
+      if (recovery != androidRecovery) return;
       var name = evt['name'];
       if (name == 'msgbox') {
         handleMsgBox(evt, sessionId, peerId);
@@ -365,6 +370,7 @@ class FfiModel with ChangeNotifier {
       } else if (name == 'set_multiple_windows_session') {
         handleMultipleWindowsSession(evt, sessionId, peerId);
       } else if (name == 'peer_info') {
+        recovery?.connected();
         handlePeerInfo(evt, peerId, false);
       } else if (name == 'sync_peer_info') {
         handleSyncPeerInfo(evt, sessionId, peerId);
@@ -942,6 +948,15 @@ class FfiModel with ChangeNotifier {
       parent.target?.inputModel.setRelativeMouseMode(false);
     }
 
+    final recovery = androidRecovery?.message(type, title, text);
+    if (recovery == RecoveryAction.pending) return;
+    if (recovery == RecoveryAction.retry) {
+      _timer?.cancel();
+      dialogManager.dismissAll();
+      dialogManager.showLoading(translate('Connecting...'),
+          onCancel: closeConnection);
+      return;
+    }
     if (type == 're-input-password') {
       wrongPasswordDialog(sessionId, dialogManager, type, title, text);
     } else if (type == 'input-2fa') {
@@ -997,7 +1012,9 @@ class FfiModel with ChangeNotifier {
           sessionId, type, title, text, link, hasRetry, dialogManager);
     } else {
       var hasRetry = evt['hasRetry'] == 'true';
-      if (!hasRetry) {
+      if (recovery == RecoveryAction.stop) {
+        hasRetry = false;
+      } else if (!hasRetry) {
         hasRetry = shouldAutoRetryOnOffline(type, title, text);
       }
       showMsgBox(sessionId, type, title, text, link, hasRetry, dialogManager);
@@ -1007,6 +1024,28 @@ class FfiModel with ChangeNotifier {
   void resetRestartReconnectState() {
     _restartReconnectDelayTimer?.cancel();
     _restartReconnectDelayTimer = null;
+  }
+
+  void beginAndroidRecovery() {
+    endAndroidRecovery();
+    androidRecovery = AndroidSessionRecovery(() {
+      final ffi = parent.target;
+      if (ffi != null && !ffi.closed) {
+        reconnect(ffi.dialogManager, sessionId, false);
+      }
+    });
+  }
+
+  void androidLifecycle(AppLifecycleState state) {
+    if (!_androidDocumentPickerActive) androidRecovery?.lifecycle(state);
+  }
+
+  void endAndroidRecovery() {
+    if (androidRecovery == null) return;
+    androidRecovery?.reset();
+    androidRecovery = null;
+    _timer?.cancel();
+    resetRestartReconnectState();
   }
 
   void beginAndroidDocumentPicker() {
@@ -4288,6 +4327,7 @@ class FFI {
       return;
     }
 
+    final recovery = ffiModel.androidRecovery;
     final cb = ffiModel.startEventListener(sessionId, id);
 
     imageModel.updateUserTextureRender();
@@ -4295,7 +4335,7 @@ class FFI {
     final SimpleWrapper<bool> isToNewWindowNotified = SimpleWrapper(false);
     // Preserved for the rgba data.
     stream.listen((message) {
-      if (closed) return;
+      if (closed || recovery != ffiModel.androidRecovery) return;
       if (tabWindowId != null && !isToNewWindowNotified.value) {
         // Session is read to be moved to a new window.
         // Get the cached data and handle the cached data.

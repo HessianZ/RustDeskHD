@@ -701,6 +701,7 @@ String formatDurationToTime(Duration duration) {
 }
 
 closeConnection({String? id}) {
+  if (isAndroid) gFFI.ffiModel.endAndroidRecovery();
   if (isAndroid || isIOS) {
     () async {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
