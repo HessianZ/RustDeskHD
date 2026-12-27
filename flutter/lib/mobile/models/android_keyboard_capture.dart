@@ -37,13 +37,13 @@ class AndroidKeyboardCapture with WidgetsBindingObserver {
     _sync();
   }
 
-  void toggleSwap() {
+  void toggleSwap({bool requestFocus = true}) {
     if (ffi.ffiModel.pi.platform != kPeerPlatformMacOS) return;
     _release();
     swap.toggle();
     unawaited(bind.sessionSetFlutterOption(
         sessionId: ffi.sessionId, k: _swapKey, v: swap.value ? 'Y' : ''));
-    focus.requestFocus();
+    if (requestFocus) focus.requestFocus();
     _sync();
   }
 

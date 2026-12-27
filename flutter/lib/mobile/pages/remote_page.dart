@@ -7,6 +7,7 @@ import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/models/android_keyboard_capture.dart';
 import 'package:flutter_hbb/mobile/models/android_screen_mode.dart';
+import 'package:flutter_hbb/mobile/widgets/android_session_options.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
 import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
@@ -638,7 +639,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                         icon: Icon(Icons.tv),
                         onPressed: () {
                           setState(() => _showEdit = false);
-                          showOptions(context, widget.id, gFFI.dialogManager);
+                          showOptions(context, widget.id, gFFI.dialogManager,
+                              capture: _capture);
                         },
                       )
                   ] +
@@ -1176,7 +1178,10 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
           Obx(() => wrap('⌨ ${translate("Pass-through to remote")}',
               widget.capture!.toggle,
               active: widget.capture!.enabled.value)),
-        if (isMac && widget.capture != null)
+        if (isMac &&
+            widget.capture != null &&
+            bind.mainGetBuildinOption(key: kOptionHideToolbarDisplaySettings) ==
+                'Y')
           Obx(() => wrap('Command ⇄ Option', widget.capture!.toggleSwap,
               active: widget.capture!.swap.value)),
       ],
@@ -1340,7 +1345,8 @@ class CursorPaint extends StatelessWidget {
 }
 
 void showOptions(
-    BuildContext context, String id, OverlayDialogManager dialogManager) async {
+    BuildContext context, String id, OverlayDialogManager dialogManager,
+    {AndroidKeyboardCapture? capture}) async {
   var displays = <Widget>[];
   final pi = gFFI.ffiModel.pi;
   final image = gFFI.ffiModel.getConnectionImageText();
@@ -1391,7 +1397,7 @@ void showOptions(
           children: children,
         )));
   }
-  if (displays.isNotEmpty) {
+  if (!isAndroid && displays.isNotEmpty) {
     displays.add(const Divider(color: MyTheme.border));
   }
 
@@ -1429,17 +1435,7 @@ void showOptions(
             .obs;
     var codec = (codecRadios.isNotEmpty ? codecRadios[0].groupValue : '').obs;
     final screenModeRadios = <Widget>[
-      if (isAndroid) ...[
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 2),
-            child: Text(
-              translate('Screen mode'),
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-          ),
-        ),
+      if (isAndroid)
         Obx(() {
           final currentMode = gFFI.ffiModel.androidScreenMode.value;
           Widget buildModeTile(AndroidScreenMode mode, String titleKey,
@@ -1481,11 +1477,8 @@ void showOptions(
             ],
           );
         }),
-        const Divider(color: MyTheme.border),
-      ],
     ];
-    final radios = [
-      ...screenModeRadios,
+    final viewRadios = [
       Obx(() => gFFI.ffiModel.isAndroidLargeScreenMode
           ? const SizedBox.shrink()
           : Column(
@@ -1506,9 +1499,11 @@ void showOptions(
                 Obx(() => viewStyle.value == kRemoteViewStyleCustom
                     ? MobileCustomScaleControls(ffi: gFFI)
                     : const SizedBox.shrink()),
-                const Divider(color: MyTheme.border),
+                if (!isAndroid) const Divider(color: MyTheme.border),
               ],
             )),
+    ];
+    final qualityRadios = [
       for (var e in imageQualityRadios)
         Obx(() => getRadio<String>(
             e.child,
@@ -1520,7 +1515,8 @@ void showOptions(
                     if (v != null) imageQuality.value = v;
                   }
                 : null)),
-      const Divider(color: MyTheme.border),
+    ];
+    final codecItems = [
       for (var e in codecRadios)
         Obx(() => getRadio<String>(
             e.child,
@@ -1532,7 +1528,6 @@ void showOptions(
                     if (v != null) codec.value = v;
                   }
                 : null)),
-      if (codecRadios.isNotEmpty) const Divider(color: MyTheme.border),
     ];
     final rxCursorToggleValues = cursorToggles.map((e) => e.value.obs).toList();
     final cursorTogglesList = cursorToggles
@@ -1609,6 +1604,51 @@ void showOptions(
         },
       ));
     }
+    if (isAndroid) {
+      final swapCtrl = displayToggles.indexWhere(
+          (item) => item.actionId == kShortcutActionToggleSwapCtrlCmd);
+      return CustomAlertDialog(
+        onCancel: close,
+        contentBoxConstraints: const BoxConstraints(maxWidth: 1100),
+        content: ListenableBuilder(
+          listenable: gFFI.ffiModel,
+          builder: (_, __) => AndroidSessionOptions(
+            close: close,
+            keyboard: [
+              if (capture != null &&
+                  pi.platform == kPeerPlatformMacOS &&
+                  gFFI.ffiModel.keyboard &&
+                  !gFFI.ffiModel.viewOnly &&
+                  !gFFI.chatModel.softKeyboardRequested.value)
+                Obx(() => SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Command ⇄ Option'),
+                      value: capture.swap.value,
+                      onChanged: (_) => capture.toggleSwap(requestFocus: false),
+                    )),
+              if (swapCtrl >= 0) displayTogglesList[swapCtrl],
+            ],
+            screen: [...screenModeRadios, ...viewRadios, ...popupDialogMenus],
+            quality: qualityRadios,
+            codecs: codecItems,
+            general: [
+              ...cursorTogglesList,
+              for (var i = 0; i < displayTogglesList.length; i++)
+                if (i != swapCtrl) displayTogglesList[i],
+              if (privacyModeList.length > 1) privacyModeWidget,
+            ],
+            displays: displays,
+          ),
+        ),
+      );
+    }
+    final radios = [
+      ...viewRadios,
+      ...qualityRadios,
+      const Divider(color: MyTheme.border),
+      ...codecItems,
+      if (codecRadios.isNotEmpty) const Divider(color: MyTheme.border),
+    ];
     if (popupDialogMenus.isNotEmpty) {
       popupDialogMenus.add(const Divider(color: MyTheme.border));
     }
