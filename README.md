@@ -8,6 +8,16 @@ RustDeskHD 是基于开源远程桌面项目 [rustdesk/rustdesk](https://github.
 - 上游原始文档 [README.upstream.md](README.upstream.md) | [上游中文文档](docs/README-ZH.md) | [许可证 LICENCE](LICENCE)
 - 发布边界说明 上游 `rustdesk/rustdesk` 的 GitHub Releases、Nightly、F-Droid、Flathub 与 `rustdesk.com` 官方链接均属于上游 RustDesk 发行版，与 RustDeskHD 相互独立。RustDeskHD 目前尚未提供预编译 Release 分发包，需由开发者从源码本地构建。
 
+## 平板横屏下的会话设置
+
+点会话左下角关闭键旁的**显示器图标**。在宽屏平板上，键盘和屏幕模式位于左栏，画质和编解码位于中栏，光标、声音等常规选项位于右栏。分屏、旋转或放大字号时，菜单会根据可用空间调整为一至三栏。
+
+| RustDeskHD r7 · 单栏滚动 | RustDeskHD r8 · 分组平铺 |
+| --- | --- |
+| ![r7 横屏设置中需要向下滚动查看其余选项](docs/images/android-session-options-r7.png) | ![r8 横屏设置中可直接切换键位、屏幕模式和画质](docs/images/android-session-options-r8.png) |
+
+两图均由对应版本的 Flutter 界面在相同的模拟 Mac 会话中渲染，视口为 1557 × 973 dp。
+
 ## 适用范围与共存机制
 
 当前改造聚焦 Android 大屏移动设备与外接触摸板场景，Windows、macOS、Linux、iOS 与 Web 端沿用上游原有实现。
@@ -28,6 +38,14 @@ Android 默认构建使用独立包名 `io.github.hessianz.rustdeskhd`、桌面�
 - 物理触摸板双指滑动默认直接发送远端鼠标滚轮，不同时平移本地画面，也不重复发送事件。
 - 大屏触屏双指和物理触摸板共用短窗口速度估算与亚像素余量，抬手后按实际经过时间计算位移。衰减曲线参考 Flutter 3.24.5 的 macOS 滚动物理模型，未用 Mac 硬件轨迹标定。
 - 大屏模式与小屏模式均不抢占或依赖三指手势，为平板系统（如 ZUI）保留内置三指功能。
+
+### 用实体键盘切换远端应用
+
+Android 17 及以上的可控桌面会话默认开启键盘穿透。要让平板处理系统快捷键，展开会话快捷键栏的「…」，关闭「穿透到远端」。部分组合键始终由系统保留。
+
+- **连接 Mac** 时，键盘的 Meta 键（通常是 Windows 徽标键）对应 Command，Alt 对应 Option。按住 Meta 连按 Tab 选择应用，松开确认。按住 Shift 可反向切换。
+- **习惯 Alt + Tab** 时，在显示设置的「键盘」区打开「Command ⇄ Option」。此时 Alt 对应 Command，Meta 对应 Option。设置按远端 Mac 保存。如果同时启用了「交换 Control 键和 Command 键」，两项交换会依次生效。
+- **没有合适的实体按键** 时，可在展开的快捷键栏里点击 Mac 的 Cmd + Tab 或 Windows 的 Alt + Tab。
 
 ## 手势与输入对照
 
@@ -58,24 +76,14 @@ Android 默认构建使用独立包名 `io.github.hessianz.rustdeskhd`、桌面�
 
 ## 当前验证状态与限制
 
-### 已完成实机确认
+在联想小新 Pad Pro 13（Android 17）搭配原厂磁吸键盘、连接运行 RustDesk 1.5.5 的 Mac 时，已实测以下操作。
 
-在 Android 17（API 37）大屏平板配合磁吸键盘触摸板、连接运行 RustDesk 1.5.5 的 Mac 被控端环境下，机主在先前（`com.carriez.flutter_hbb.padtest`）测试版中已实机确认以下行为。
+- RustDeskHD 与官方版及旧测试版共存，使用独立的服务器配置。
+- 触摸板单指移动、按下拖动、双指滚动，以及大屏模式下的触屏双指滚动。
+- 使用 Meta + Tab 切换 Mac 应用，开启键位交换后使用 Alt + Tab 切换。
+- 在横屏显示设置中切换键位，关闭菜单后继续使用实体键盘。
 
-- 与官方版 `com.carriez.flutter_hbb` 共存安装并保留各自数据
-- 物理触摸板单指指针移动正常
-- 大屏模式下由物理触摸板切回触屏后，首次双指滑动可正常滚动
-- 在 Mac 本机端观察，r4 版本下物理触摸板与触屏两种双指滚动均表现流畅
-
-### 仅完成构建与自动化核验（尚未装机）
-
-- 统一品牌后的 `RustDeskHD` Android `arm64-v8a` APK 已完成构建、签名兼容性校验、Manifest 与资源核对及 20 项 Flutter 回归测试，尚未安装到实机。
-- 小屏模式切换、旋转或重连后的坐标映射恢复、三指手势交还系统等目前通过自动化回归测试或代码逻辑核验，尚未单独完成实机覆盖。
-
-### 尚未覆盖与已知限制
-
-- 其他 Android 平板型号、手机以及 Windows、Linux 被控端的跨系统输入与滚动一致性尚未开展实机验证。
-- 当前未发布官方预编译 Release 安装包，需本地构建使用。
+双栏、窄窗、深色主题和放大字号的布局经过 Flutter 组件测试。在 320 dp 宽的窗口中，同时显示七个底栏按钮时，底栏会超出 16 dp。其他平板、手机以及 Windows 和 Linux 被控端的输入表现仍待实机验证。
 
 ## 开发者构建概览
 
