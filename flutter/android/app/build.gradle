@@ -32,10 +32,18 @@ if (flutterVersionName == null) {
     flutterVersionName = '1.0'
 }
 
+def useUpstreamAndroidDefaults = ((project.findProperty('rustdeskUpstreamBuild')
+        ?: providers.environmentVariable('RUSTDESK_ANDROID_UPSTREAM').orNull)
+        ?.toString()?.trim()?.toLowerCase(java.util.Locale.ROOT)) in ['1', 'true', 'yes']
 def customApplicationId = (project.findProperty('rustdeskApplicationId')
         ?: providers.environmentVariable('RUSTDESK_ANDROID_APP_ID').orNull)?.toString()?.trim()
 def customAppLabel = (project.findProperty('rustdeskAppLabel')
         ?: providers.environmentVariable('RUSTDESK_ANDROID_APP_LABEL').orNull)?.toString()?.trim()
+def defaultApplicationId = useUpstreamAndroidDefaults ? "com.carriez.flutter_hbb" : "com.carriez.flutter_hbb.padtest"
+def defaultAppLabel = useUpstreamAndroidDefaults ? "RustDesk" : "RustDeskHD"
+def resolvedApplicationId = customApplicationId ?: defaultApplicationId
+def resolvedAppLabel = customAppLabel ?: defaultAppLabel
+def resolvedInputServiceLabel = "${resolvedAppLabel} Input"
 
 // Add rustls-platform-verifier Android support
 String findRustlsPlatformVerifierMavenDir() {
@@ -104,11 +112,14 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId customApplicationId ?: "com.carriez.flutter_hbb"
+        applicationId resolvedApplicationId
         manifestPlaceholders += [
-            appLabel: customAppLabel ?: "RustDesk",
-            inputServiceLabel: customAppLabel ? "${customAppLabel} Input" : "RustDesk Input",
+            appLabel: resolvedAppLabel,
+            inputServiceLabel: resolvedInputServiceLabel,
         ]
+        resValue "string", "app_name", resolvedAppLabel
+        resValue "string", "accessibility_service_description",
+            "Allow other devices to control your device using virtual touch, when ${resolvedAppLabel} screen sharing is established"
         minSdkVersion 22
         targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
@@ -128,7 +139,7 @@ android {
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = (customApplicationId && !keystorePropertiesFile.exists())
+            signingConfig = (!keystorePropertiesFile.exists() && resolvedApplicationId != "com.carriez.flutter_hbb")
                     ? signingConfigs.debug
                     : signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules'

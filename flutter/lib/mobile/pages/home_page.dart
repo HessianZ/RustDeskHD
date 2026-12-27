@@ -7,6 +7,7 @@ import '../../common.dart';
 import '../../common/widgets/chat_page.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
+import '../models/android_brand.dart';
 import 'connection_page.dart';
 
 abstract class PageShape extends Widget {
@@ -150,7 +151,7 @@ class HomePageState extends State<HomePage> {
         ],
       );
     }
-    return Text(bind.mainGetAppNameSync());
+    return Text(androidDisplayAppName(bind.mainGetAppNameSync()));
   }
 }
 
