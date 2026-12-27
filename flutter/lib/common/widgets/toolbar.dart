@@ -1362,6 +1362,10 @@ List<TToggleMenu> toolbarKeyboardToggles(FFI ffi) {
         bind.sessionGetToggleOptionSync(sessionId: sessionId, arg: option);
     onChanged(bool? value) {
       if (value == null) return;
+      if (isAndroid && isDefaultConn) {
+        // Release with the old Ctrl/Command mapping before Rust swaps it.
+        ffi.inputModel.toReleaseKeys.release(ffi.inputModel.handleKeyEvent);
+      }
       bind.sessionToggleOption(sessionId: sessionId, value: option);
     }
 

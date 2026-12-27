@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/mobile/models/android_keyboard_capture.dart';
 import 'package:flutter_hbb/mobile/models/android_screen_mode.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
@@ -103,6 +104,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   late final StreamSubscription<bool> keyboardSubscription;
   final FocusNode _mobileFocusNode = FocusNode();
   final FocusNode _physicalFocusNode = FocusNode();
+  AndroidKeyboardCapture? _capture;
   var _showEdit = false; // use soft keyboard
 
   Worker? _waylandKeyboardGateWorker;
@@ -138,6 +140,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     });
     WakelockManager.enable(_uniqueKey);
     _physicalFocusNode.requestFocus();
+    if (isAndroid) {
+      _capture = AndroidKeyboardCapture(gFFI, _physicalFocusNode,
+          supported: androidVersion >= 37);
+    }
     HardwareKeyboard.instance.addHandler(_handleLocalKeyEvent);
     gFFI.inputModel.listenToMouse(true);
     gFFI.qualityMonitorModel.checkShowQualityMonitor(sessionId);
@@ -187,6 +193,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   Future<void> dispose() async {
+    _capture?.dispose();
     HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
     // Close the session up-front. `gFFI.close()` below only calls `sessionClose`
@@ -725,6 +732,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           final chatKeyboardRequested =
               gFFI.chatModel.softKeyboardRequested.value;
           return KeyHelpTools(
+              capture: _capture,
               keyboardIsVisible: keyboardVisibilityController.isVisible &&
                   (_showEdit || chatKeyboardRequested),
               showGestureHelp: _showGestureHelp);
@@ -1010,6 +1018,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 }
 
 class KeyHelpTools extends StatefulWidget {
+  final AndroidKeyboardCapture? capture;
   final bool keyboardIsVisible;
   final bool showGestureHelp;
 
@@ -1017,7 +1026,9 @@ class KeyHelpTools extends StatefulWidget {
   bool get requestShow => keyboardIsVisible || showGestureHelp;
 
   KeyHelpTools(
-      {required this.keyboardIsVisible, required this.showGestureHelp});
+      {this.capture,
+      required this.keyboardIsVisible,
+      required this.showGestureHelp});
 
   @override
   State<KeyHelpTools> createState() => _KeyHelpToolsState();
@@ -1152,14 +1163,23 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
           (isMac || isWin) &&
           !inputModel.isViewOnly &&
           inputModel.keyboardPerm &&
-          !gFFI.chatModel.softKeyboardRequested.value)
+          !gFFI.chatModel.softKeyboardRequested.value) ...[
         wrap(isMac ? 'Cmd+Tab' : 'Alt+Tab', () {
           if (ModalRoute.of(context)?.isCurrent == true &&
               WidgetsBinding.instance.lifecycleState ==
                   AppLifecycleState.resumed) {
-            unawaited(switchRemoteApp(gFFI));
+            unawaited(switchRemoteApp(gFFI,
+                swapOption: isMac && widget.capture?.swap.value == true));
           }
         }),
+        if (widget.capture?.supported == true)
+          Obx(() => wrap('⌨ ${translate("Pass-through to remote")}',
+              widget.capture!.toggle,
+              active: widget.capture!.enabled.value)),
+        if (isMac && widget.capture != null)
+          Obx(() => wrap('Command ⇄ Option', widget.capture!.toggleSwap,
+              active: widget.capture!.swap.value)),
+      ],
       wrap('Home', () {
         inputModel.inputKey('VK_HOME');
       }),
@@ -1674,7 +1694,7 @@ TTextMenu? getResolutionMenu(FFI ffi, String id) {
   );
 }
 
-Future<void> switchRemoteApp(FFI ffi) async {
+Future<void> switchRemoteApp(FFI ffi, {bool swapOption = false}) async {
   final model = ffi.ffiModel;
   final mac = model.pi.platform == kPeerPlatformMacOS;
   if (ffi.closed ||
@@ -1690,10 +1710,12 @@ Future<void> switchRemoteApp(FFI ffi) async {
   final swap = mac &&
       bind.sessionGetToggleOptionSync(
           sessionId: ffi.sessionId, arg: 'allow_swap_key');
+  bool metaHeld() => swapOption ? keyboard.isAltPressed : keyboard.isMetaPressed;
+  final altHeld = swapOption ? keyboard.isMetaPressed : keyboard.isAltPressed;
   if (keyboard.isLogicalKeyPressed(LogicalKeyboardKey.tab) ||
-      (keyboard.isAltPressed && mac) ||
+      (altHeld && mac) ||
       (keyboard.isControlPressed && !swap) ||
-      (keyboard.isMetaPressed && (!mac || swap))) return;
+      (metaHeld() && (!mac || swap))) return;
 
   Future<void> send(String name, {bool? down}) {
     return bind.sessionInputKey(
@@ -1709,7 +1731,7 @@ Future<void> switchRemoteApp(FFI ffi) async {
 
   // Windows synthesizes missing modifiers for a legacy press. macOS only
   // attaches flags to Tab, so finish with a real Command release if we own it.
-  bool commandHeld() => swap ? keyboard.isControlPressed : keyboard.isMetaPressed;
+  bool commandHeld() => swap ? keyboard.isControlPressed : metaHeld();
   if (!mac || commandHeld()) {
     await send('VK_TAB');
     return;

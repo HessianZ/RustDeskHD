@@ -133,6 +133,7 @@ class FfiModel with ChangeNotifier {
 
   RxBool waitForImageDialogShow = true.obs;
   Timer? waitForImageTimer;
+  VoidCallback? onKeyboardCaptureEnd;
   RxBool waitForFirstImage = true.obs;
   bool isRefreshing = false;
 
@@ -937,6 +938,7 @@ class FfiModel with ChangeNotifier {
         type == 'error' ||
         type == 'restarting' ||
         (type is String && type.contains('error'))) {
+      onKeyboardCaptureEnd?.call();
       parent.target?.inputModel.setRelativeMouseMode(false);
     }
 
@@ -4323,6 +4325,7 @@ class FFI {
         if (message is EventToUI_Event) {
           if (message.field0 == "close") {
             closed = true;
+            ffiModel.onKeyboardCaptureEnd?.call();
             debugPrint('Exit session event loop');
             return;
           }
@@ -4428,6 +4431,7 @@ class FFI {
   /// Close the remote session.
   Future<void> close({bool closeSession = true}) async {
     closed = true;
+    ffiModel.onKeyboardCaptureEnd?.call();
     if (isAndroid) inputModel.resetTrackpadScrollState();
     if (isWeb) {
       platformFFI.clearVideoFrameCallback();

@@ -113,6 +113,23 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Public since 36.1. Resolve it only on Android 17+ so compileSdk 36
+    // builds and older devices can keep using the ordinary keyboard path.
+    private fun setKeyboardCapture(enabled: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < 37) return false
+        val params = window.attributes
+        return try {
+            WindowManager.LayoutParams::class.java
+                .getMethod("setKeyboardCaptureEnabled", Boolean::class.javaPrimitiveType)
+                .invoke(params, enabled)
+            window.attributes = params
+            true
+        } catch (e: ReflectiveOperationException) {
+            Log.w(logTag, "Keyboard capture unavailable", e)
+            false
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN &&
             KeyEvent.isModifierKey(event.keyCode) && currentFocus == null) {
@@ -395,6 +412,9 @@ class MainActivity : FlutterActivity() {
                     } else {
                         result.success(true)
                     }
+                }
+                "set_keyboard_capture" -> {
+                    result.success(setKeyboardCapture(call.arguments == true))
                 }
                 "enable_soft_keyboard" -> {
                     // https://blog.csdn.net/hanye2020/article/details/105553780
