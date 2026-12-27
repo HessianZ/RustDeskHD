@@ -8,6 +8,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/models/android_keyboard_capture.dart';
 import 'package:flutter_hbb/mobile/models/android_screen_mode.dart';
 import 'package:flutter_hbb/mobile/widgets/android_session_options.dart';
+import 'package:flutter_hbb/mobile/widgets/android_session_toolbar.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
 import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
@@ -498,17 +499,46 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     });
   }
 
-  Widget _bottomWidget() => _showGestureHelp
-      ? getGestureHelp()
-      : (_showBar && gFFI.ffiModel.pi.displays.isNotEmpty
-          ? getBottomAppBar()
-          : Offstage());
+  bool get _toolbarReady =>
+      gFFI.ffiModel.pi.isSet.isTrue &&
+      gFFI.ffiModel.waitForFirstImage.isFalse &&
+      gFFI.ffiModel.pi.displays.isNotEmpty;
+
+  Widget _bottomWidget(bool keyboardIsVisible) {
+    if (_showGestureHelp) return getGestureHelp();
+    if (isAndroid && !keyboardIsVisible && _toolbarReady) {
+      return const SizedBox.shrink();
+    }
+    return _showBar && gFFI.ffiModel.pi.displays.isNotEmpty
+        ? getBottomAppBar()
+        : const Offstage();
+  }
+
+  Widget _sessionBody(bool keyboardIsVisible, Widget Function() buildCanvas) {
+    final body = Obx(buildCanvas);
+    if (!isAndroid) return body;
+    return Stack(fit: StackFit.expand, children: [
+      body,
+      Positioned(
+        bottom: 0,
+        left: 0,
+        right: 0,
+        child: Obx(() => AndroidSessionToolbar(
+              ready: _toolbarReady && !_showGestureHelp && !keyboardIsVisible,
+              expanded: _showBar,
+              onToggle: () => setState(() => _showBar = !_showBar),
+              actions: Builder(builder: _toolbarActions),
+            )),
+      ),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
     final keyboardIsVisible =
         keyboardVisibilityController.isVisible && _showEdit;
-    final showActionButton = !_showBar || keyboardIsVisible || _showGestureHelp;
+    final showActionButton =
+        (!isAndroid && !_showBar) || keyboardIsVisible || _showGestureHelp;
 
     return WillPopScope(
       onWillPop: () async {
@@ -555,13 +585,14 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                           gFFI.ffiModel.tryShowAndroidActionsOverlay();
                           return Offstage();
                         }(),
-                  _bottomWidget(),
+                  _bottomWidget(keyboardIsVisible),
                   gFFI.ffiModel.pi.isSet.isFalse
                       ? emptyOverlay(MyTheme.canvasColor)
                       : Offstage(),
                 ],
               )),
-          body: Obx(
+          body: _sessionBody(
+            keyboardIsVisible,
             () => getRawPointerAndKeyBody(Overlay(
               initialEntries: [
                 OverlayEntry(builder: (context) {
@@ -620,8 +651,93 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget getBottomAppBar() {
+  Widget _toolbarActions(BuildContext context) {
     final ffiModel = Provider.of<FfiModel>(context);
+    return Row(
+        children: <Widget>[
+              IconButton(
+                color: Colors.white,
+                icon: Icon(Icons.clear),
+                onPressed: () {
+                  clientClose(sessionId, gFFI);
+                },
+              ),
+              if (bind.mainGetBuildinOption(
+                      key: kOptionHideToolbarDisplaySettings) !=
+                  'Y')
+                IconButton(
+                  color: Colors.white,
+                  icon: Icon(Icons.tv),
+                  onPressed: () {
+                    setState(() => _showEdit = false);
+                    showOptions(context, widget.id, gFFI.dialogManager,
+                        capture: _capture);
+                  },
+                )
+            ] +
+            (isWebDesktop || ffiModel.viewOnly || !ffiModel.keyboard
+                ? []
+                : gFFI.ffiModel.isPeerAndroid
+                    ? [
+                        IconButton(
+                            color: Colors.white,
+                            icon: Icon(Icons.keyboard),
+                            onPressed: openKeyboard),
+                        IconButton(
+                          color: Colors.white,
+                          icon: const Icon(Icons.build),
+                          onPressed: () => gFFI.dialogManager
+                              .toggleMobileActionsOverlay(ffi: gFFI),
+                        )
+                      ]
+                    : [
+                        IconButton(
+                            color: Colors.white,
+                            icon: Icon(Icons.keyboard),
+                            onPressed: openKeyboard),
+                        if (bind.mainGetBuildinOption(
+                                key: kOptionHideToolbarKeyboardSettings) !=
+                            'Y')
+                          IconButton(
+                            color: Colors.white,
+                            icon: Icon(gFFI.ffiModel.effectiveTouchMode
+                                ? Icons.touch_app
+                                : Icons.mouse),
+                            onPressed: () => setState(
+                                () => _showGestureHelp = !_showGestureHelp),
+                          ),
+                      ]) +
+            (isWeb
+                ? []
+                : <Widget>[
+                    futureBuilder(
+                        future: gFFI.invokeMethod(
+                            "get_value", "KEY_IS_SUPPORT_VOICE_CALL"),
+                        hasData: (isSupportVoiceCall) => IconButton(
+                              color: Colors.white,
+                              icon: isAndroid && isSupportVoiceCall
+                                  ? SvgPicture.asset('assets/chat.svg',
+                                      colorFilter: ColorFilter.mode(
+                                          Colors.white, BlendMode.srcIn))
+                                  : Icon(Icons.message),
+                              onPressed: () => isAndroid && isSupportVoiceCall
+                                  ? showChatOptions(widget.id)
+                                  : onPressedTextChat(widget.id),
+                            ))
+                  ]) +
+            [
+              IconButton(
+                color: Colors.white,
+                icon: Icon(Icons.more_vert),
+                onPressed: () {
+                  setState(() => _showEdit = false);
+                  showActions(widget.id);
+                },
+              ),
+            ]);
+  }
+
+  Widget getBottomAppBar() {
     return BottomAppBar(
       elevation: 10,
       color: MyTheme.accent,
@@ -629,89 +745,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         mainAxisSize: MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
-          Row(
-              children: <Widget>[
-                    IconButton(
-                      color: Colors.white,
-                      icon: Icon(Icons.clear),
-                      onPressed: () {
-                        clientClose(sessionId, gFFI);
-                      },
-                    ),
-                    if (bind.mainGetBuildinOption(
-                            key: kOptionHideToolbarDisplaySettings) !=
-                        'Y')
-                      IconButton(
-                        color: Colors.white,
-                        icon: Icon(Icons.tv),
-                        onPressed: () {
-                          setState(() => _showEdit = false);
-                          showOptions(context, widget.id, gFFI.dialogManager,
-                              capture: _capture);
-                        },
-                      )
-                  ] +
-                  (isWebDesktop || ffiModel.viewOnly || !ffiModel.keyboard
-                      ? []
-                      : gFFI.ffiModel.isPeerAndroid
-                          ? [
-                              IconButton(
-                                  color: Colors.white,
-                                  icon: Icon(Icons.keyboard),
-                                  onPressed: openKeyboard),
-                              IconButton(
-                                color: Colors.white,
-                                icon: const Icon(Icons.build),
-                                onPressed: () => gFFI.dialogManager
-                                    .toggleMobileActionsOverlay(ffi: gFFI),
-                              )
-                            ]
-                          : [
-                              IconButton(
-                                  color: Colors.white,
-                                  icon: Icon(Icons.keyboard),
-                                  onPressed: openKeyboard),
-                              if (bind.mainGetBuildinOption(
-                                      key: kOptionHideToolbarKeyboardSettings) !=
-                                  'Y')
-                                IconButton(
-                                  color: Colors.white,
-                                  icon: Icon(gFFI.ffiModel.effectiveTouchMode
-                                      ? Icons.touch_app
-                                      : Icons.mouse),
-                                  onPressed: () => setState(
-                                      () => _showGestureHelp = !_showGestureHelp),
-                                ),
-                            ]) +
-                  (isWeb
-                      ? []
-                      : <Widget>[
-                          futureBuilder(
-                              future: gFFI.invokeMethod(
-                                  "get_value", "KEY_IS_SUPPORT_VOICE_CALL"),
-                              hasData: (isSupportVoiceCall) => IconButton(
-                                    color: Colors.white,
-                                    icon: isAndroid && isSupportVoiceCall
-                                        ? SvgPicture.asset('assets/chat.svg',
-                                            colorFilter: ColorFilter.mode(
-                                                Colors.white, BlendMode.srcIn))
-                                        : Icon(Icons.message),
-                                    onPressed: () =>
-                                        isAndroid && isSupportVoiceCall
-                                            ? showChatOptions(widget.id)
-                                            : onPressedTextChat(widget.id),
-                                  ))
-                        ]) +
-                  [
-                    IconButton(
-                      color: Colors.white,
-                      icon: Icon(Icons.more_vert),
-                      onPressed: () {
-                        setState(() => _showEdit = false);
-                        showActions(widget.id);
-                      },
-                    ),
-                  ]),
+          _toolbarActions(context),
           Obx(() => IconButton(
                 color: Colors.white,
                 icon: Icon(Icons.expand_more),
