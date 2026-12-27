@@ -39,7 +39,7 @@ def customApplicationId = (project.findProperty('rustdeskApplicationId')
         ?: providers.environmentVariable('RUSTDESK_ANDROID_APP_ID').orNull)?.toString()?.trim()
 def customAppLabel = (project.findProperty('rustdeskAppLabel')
         ?: providers.environmentVariable('RUSTDESK_ANDROID_APP_LABEL').orNull)?.toString()?.trim()
-def defaultApplicationId = useUpstreamAndroidDefaults ? "com.carriez.flutter_hbb" : "com.carriez.flutter_hbb.padtest"
+def defaultApplicationId = useUpstreamAndroidDefaults ? "com.carriez.flutter_hbb" : "io.github.hessianz.rustdeskhd"
 def defaultAppLabel = useUpstreamAndroidDefaults ? "RustDesk" : "RustDeskHD"
 def resolvedApplicationId = customApplicationId ?: defaultApplicationId
 def resolvedAppLabel = customAppLabel ?: defaultAppLabel

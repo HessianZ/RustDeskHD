@@ -142,7 +142,7 @@ PATH="$FLUTTER_ROOT/bin:$PATH" \
 
 产物位于 `flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`，默认配置如下。
 
-- 包名 `com.carriez.flutter_hbb.padtest`（与官方包 `com.carriez.flutter_hbb` 共存）
+- 包名 `io.github.hessianz.rustdeskhd`（与官方包 `com.carriez.flutter_hbb` 和旧测试版 `com.carriez.flutter_hbb.padtest` 共存，旧包数据须另行迁移）
 - 桌面显示名 `RustDeskHD`，无障碍服务名 `RustDeskHD Input`
 - 若存在 `flutter/android/key.properties` 则使用 release 签名，未提供时非官方包名默认使用本机 debug 签名以便本地安装与同签名保留数据升级
 
