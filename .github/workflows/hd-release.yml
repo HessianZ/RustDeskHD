@@ -1,0 +1,191 @@
+name: RustDeskHD Android ARM64
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Unsigned verification only
+        required: true
+        default: v0.1.0-beta.1
+
+permissions:
+  contents: read
+concurrency:
+  group: hd-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'HessianZ/RustDeskHD' && ((github.event_name == 'push' && github.event.created && github.ref_protected) || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      code: ${{ steps.version.outputs.code }}
+    steps:
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(-beta\.([1-9][0-9]?))?$ ]]
+          beta=${BASH_REMATCH[5]:-99}
+          [[ -z ${BASH_REMATCH[4]} || $beta -lt 99 ]]
+          code=$((2000 + BASH_REMATCH[1]*1000000 + BASH_REMATCH[2]*10000 + BASH_REMATCH[3]*100 + beta))
+          test "$code" -ge 12001
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' > tags
+          if grep -Fxq "$TAG" tags; then exit 1; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  bridge:
+    needs: check
+    uses: ./.github/workflows/bridge.yml
+    with:
+      use-cache: false
+
+  build:
+    needs: [check, bridge]
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      CODE: ${{ needs.check.outputs.code }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: bridge-artifact
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.24.5'
+          cache: false
+      - name: Prepare Android tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-dev llvm-dev nasm ninja-build autoconf automake libtool pkg-config
+          sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
+          git -C "$FLUTTER_ROOT" apply "$PWD/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+          (cd flutter && flutter pub get --enforce-lockfile)
+          rustup toolchain install 1.94.0 --profile minimal --target aarch64-linux-android
+          echo "RUSTUP_TOOLCHAIN=1.94.0" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+      - name: Build ARM64 library and APK
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          git init "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" fetch --depth 1 https://github.com/microsoft/vcpkg.git 9e593bb18ea69cc5095e012465dcd675a822ed0d
+          git -C "$VCPKG_ROOT" checkout --detach FETCH_HEAD
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          VCPKG_BINARY_SOURCES=clear ./flutter/build_android_deps.sh arm64-v8a
+          cargo install cargo-ndk --version 3.1.2 --locked
+          ./flutter/ndk_arm64.sh
+          jni=flutter/android/app/src/main/jniLibs/arm64-v8a
+          mkdir -p "$jni"
+          cp target/aarch64-linux-android/release/liblibrustdesk.so "$jni/librustdesk.so"
+          cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$jni/"
+          (cd flutter && RUSTDESK_HD_VERSION="${TAG#v}" flutter build apk --release --no-pub --target-platform android-arm64 --split-per-abi)
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/zipalign" -P 16 4 flutter/build/app/outputs/apk/release/app-arm64-v8a-release-unsigned.apk unsigned.apk
+          unzip -p unsigned.apk lib/arm64-v8a/librustdesk.so | cmp - "$jni/librustdesk.so"
+          unzip -p unsigned.apk assets/flutter_assets/assets/rustdeskhd.svg | cmp - flutter/assets/rustdeskhd.svg
+          "$tools/aapt2" dump badging unsigned.apk > badging
+          grep -F "package: name='io.github.hessianz.rustdeskhd' versionCode='$CODE' versionName='${TAG#v}'" badging
+          grep -Fx "native-code: 'arm64-v8a'" badging
+          if grep -q application-debuggable badging; then exit 1; fi
+          for lib in libapp libflutter libc++_shared; do unzip -t unsigned.apk "lib/arm64-v8a/$lib.so"; done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: unsigned-${{ github.run_attempt }}
+          path: unsigned.apk
+          if-no-files-found: error
+          retention-days: 2
+
+  sign:
+    needs: [check, build]
+    if: github.event_name == 'push'
+    environment: hd-release
+    permissions: {}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: unsigned-${{ github.run_attempt }}
+      - name: Sign and verify
+        env:
+          HD_KEYSTORE: ${{ secrets.HD_KEYSTORE }}
+          HD_PASSWORD: ${{ secrets.HD_PASSWORD }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/hd.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$HD_KEYSTORE" | base64 -d > "$key"
+          unset HD_KEYSTORE
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk="RustDeskHD-$TAG-arm64-v8a.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias rustdeskhd --ks-pass env:HD_PASSWORD --v4-signing-enabled false --out "$apk" unsigned.apk
+          unset HD_PASSWORD
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > cert
+          grep -Fx 'Signer #1 certificate SHA-256 digest: a4886799b7310ce91bef20e9d45bd99246bb1e56466dc392ed02b7cc1652edbc' cert
+          for v in 1 2 3; do grep "^Verified using v$v .*: true$" cert; done
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          sha256sum "$apk" | tee "$apk.sha256"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: signed-${{ github.run_attempt }}
+          path: RustDeskHD-*.apk*
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: [check, sign]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: signed-${{ github.run_attempt }}
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          CODE: ${{ needs.check.outputs.code }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          apk="RustDeskHD-$TAG-arm64-v8a.apk"
+          sha256sum -c "$apk.sha256"
+          test "$(gh api "repos/$repo/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh api --paginate "repos/$repo/releases" --jq '.[].tag_name' > tags
+          if grep -Fxq "$TAG" tags; then exit 1; fi
+          flags=(--latest)
+          if [[ $TAG == *-beta.* ]]; then flags=(--prerelease --latest=false); fi
+          cat > notes <<NOTES
+          RustDeskHD 是基于 RustDesk 的独立非官方分支，遵循 GNU AGPL-3.0。此版本仅提供 Android ARM64（arm64-v8a，Android 5.1 起）安装包，包名 io.github.hessianz.rustdeskhd，版本号 $CODE，可与官方版共存。
+
+          - 支持大屏触控、触摸板滚动、外接键盘切换远端窗口、工具栏自动收起、离线收藏和断线重连。
+          - 默认请求 60 FPS，保留已存偏好。公共服务器非直连时上限为 30 FPS，实际帧率取决于网络与设备。
+          - 部分快捷键由系统保留，旧版 Android 可能需要手动启用键盘快捷键无障碍服务。窄窗口底栏可能溢出。
+          - 同包名调试版或其他签名版本请先备份配置再卸载，卸载会清除数据。后续同签名高版本可覆盖安装。
+
+          请下载 APK 和同名 .sha256 文件，在同一目录运行 \`sha256sum -c $apk.sha256\`。
+
+          [对应源码](https://github.com/$repo/tree/$TAG) · [含子模块的构建指南](https://github.com/$repo/blob/$TAG/docs/ANDROID-BUILD-ZH.md) · [上游 RustDesk](https://github.com/rustdesk/rustdesk)
+          NOTES
+          gh release create "$TAG" --repo "$repo" --verify-tag --draft --title "RustDeskHD $TAG" --notes-file notes "${flags[@]}" "$apk" "$apk.sha256"
+          mkdir check
+          gh release download "$TAG" --repo "$repo" --dir check
+          cmp "$apk" "check/$apk"
+          cmp "$apk.sha256" "check/$apk.sha256"
+          gh release edit "$TAG" --repo "$repo" --draft=false "${flags[@]}"

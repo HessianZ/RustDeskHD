@@ -43,7 +43,18 @@ def defaultApplicationId = useUpstreamAndroidDefaults ? "com.carriez.flutter_hbb
 def defaultAppLabel = useUpstreamAndroidDefaults ? "RustDesk" : "RustDeskHD"
 def resolvedApplicationId = customApplicationId ?: defaultApplicationId
 def resolvedAppLabel = customAppLabel ?: defaultAppLabel
-def hdRelease = System.getenv('RUSTDESK_HD_RELEASE') == '1'
+def hdVersion = System.getenv('RUSTDESK_HD_VERSION')
+def hdRelease = hdVersion != null
+def hdCode
+if (hdRelease) {
+    def match = hdVersion =~ /^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(?:-beta\.([1-9][0-9]?))?$/
+    if (!match.matches() || match[0][4] == '99') {
+        throw new GradleException("Invalid RustDeskHD version")
+    }
+    def (_, major, minor, patch, beta) = match[0]
+    hdCode = major.toInteger() * 1000000 + minor.toInteger() * 10000 +
+            patch.toInteger() * 100 + (beta ?: '99').toInteger()
+}
 if (hdRelease && (useUpstreamAndroidDefaults || customApplicationId || customAppLabel)) {
     throw new GradleException("RustDeskHD releases require the default package and label")
 }
@@ -128,9 +139,9 @@ android {
             "Allow other devices to control your device using virtual touch, when ${resolvedAppLabel} screen sharing is established"
         minSdkVersion 22
         targetSdkVersion 36
-        // Flutter 3.24.5 adds 2000 for split arm64-v8a APKs (74 -> 2074).
-        versionCode (hdRelease ? 74 : flutterVersionCode.toInteger())
-        versionName (hdRelease ? "0.1.0-beta.1" : flutterVersionName)
+        // Flutter 3.24.5 adds 2000 for split arm64-v8a APKs (10001 -> 12001).
+        versionCode (hdRelease ? hdCode : flutterVersionCode.toInteger())
+        versionName (hdRelease ? hdVersion : flutterVersionName)
     }
 
     signingConfigs {
