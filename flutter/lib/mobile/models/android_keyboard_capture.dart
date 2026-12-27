@@ -21,6 +21,7 @@ class AndroidKeyboardCapture with WidgetsBindingObserver {
   bool _active = false;
   bool _capturing = false;
   bool _tabDown = false;
+  bool _ended = false;
 
   AndroidKeyboardCapture(this.ffi, this.focus, {required this.supported}) {
     focus.addListener(_sync);
@@ -28,6 +29,14 @@ class AndroidKeyboardCapture with WidgetsBindingObserver {
     ffi.ffiModel.onKeyboardCaptureEnd = disable;
     _waiting = ever(ffi.ffiModel.waitForFirstImage, (_) => _sync());
     WidgetsBinding.instance.addObserver(this);
+    if (!supported) unawaited(_refreshShortcutService());
+    _sync();
+  }
+
+  Future<void> _refreshShortcutService() async {
+    final connected = await ffi.invokeMethod('shortcut_service_enabled');
+    if (_ended) return;
+    enabled.value = connected;
     _sync();
   }
 
@@ -48,6 +57,7 @@ class AndroidKeyboardCapture with WidgetsBindingObserver {
   }
 
   void disable() {
+    _ended = true;
     enabled.value = false;
     _setActive(false, false);
   }
@@ -62,7 +72,12 @@ class AndroidKeyboardCapture with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) => _sync();
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!supported && !_ended && state == AppLifecycleState.resumed) {
+      unawaited(_refreshShortcutService());
+    }
+    _sync();
+  }
 
   void _sync() {
     final model = ffi.ffiModel;

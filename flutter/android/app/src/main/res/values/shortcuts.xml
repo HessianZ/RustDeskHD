@@ -1,0 +1,5 @@
+<resources>
+    <bool name="legacy_keyboard_shortcuts">true</bool>
+    <string name="shortcut_service_name">RustDeskHD keyboard shortcuts</string>
+    <string name="shortcut_service_description">Filter physical keyboard events during a focused remote desktop session to forward Alt, Meta and their Tab shortcuts. No keystrokes are logged. For Alt+Tab on Mac, turn on Command ⇄ Option in Display Settings.</string>
+</resources>

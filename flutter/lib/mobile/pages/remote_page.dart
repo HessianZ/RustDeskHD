@@ -1619,6 +1619,19 @@ void showOptions(
             close: close,
             keyboard: [
               if (capture != null &&
+                  !capture.supported &&
+                  (pi.platform == kPeerPlatformMacOS || gFFI.ffiModel.isPeerWindows) &&
+                  gFFI.ffiModel.keyboard &&
+                  !gFFI.ffiModel.viewOnly)
+                Obx(() => ListTile(
+                      title: Text(translate('Pass-through to remote')),
+                      subtitle: const Text('Alt + Tab / Meta + Tab'),
+                      trailing: Icon(capture.enabled.value
+                          ? Icons.check_circle
+                          : Icons.accessibility_new),
+                      onTap: () => gFFI.invokeMethod('open_shortcut_settings'),
+                    )),
+              if (capture != null &&
                   pi.platform == kPeerPlatformMacOS &&
                   gFFI.ffiModel.keyboard &&
                   !gFFI.ffiModel.viewOnly &&

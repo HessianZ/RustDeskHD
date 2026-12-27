@@ -113,10 +113,11 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    // Public since 36.1. Resolve it only on Android 17+ so compileSdk 36
-    // builds and older devices can keep using the ordinary keyboard path.
+    // Resolve the public API only on Android 17+ so compileSdk 36 builds.
     private fun setKeyboardCapture(enabled: Boolean): Boolean {
-        if (Build.VERSION.SDK_INT < 37) return false
+        if (Build.VERSION.SDK_INT < 37) {
+            return ShortcutAccessibilityService.capture(this, enabled)
+        }
         val params = window.attributes
         return try {
             WindowManager.LayoutParams::class.java
@@ -289,6 +290,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        ShortcutAccessibilityService.capture(this, false)
         documentPicker.close()
         Log.e(logTag, "onDestroy")
         // The process can outlive the UI whenever something keeps it alive:
@@ -411,6 +413,18 @@ class MainActivity : FlutterActivity() {
                         mainService?.cancelNotification(id)
                     } else {
                         result.success(true)
+                    }
+                }
+                "shortcut_service_enabled" -> {
+                    result.success(ShortcutAccessibilityService.connected)
+                }
+                "open_shortcut_settings" -> {
+                    val intent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    try {
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        result.success(false)
                     }
                 }
                 "set_keyboard_capture" -> {

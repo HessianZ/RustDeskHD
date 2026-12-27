@@ -24,9 +24,11 @@ class _Session extends Fake implements FFI {
   @override
   late final _Input inputModel = _Input(WeakReference<FFI>(this));
   final captures = <bool>[];
+  bool shortcutService = false;
 
   @override
   Future<bool> invokeMethod(String method, [dynamic arguments]) async {
+    if (method == 'shortcut_service_enabled') return shortcutService;
     if (method != 'set_keyboard_capture') throw UnimplementedError(method);
     captures.add(arguments);
     return true;
@@ -127,6 +129,26 @@ void main() {
     await t.pump();
     capture = AndroidKeyboardCapture(session, focus, supported: false);
     await chord(LogicalKeyboardKey.altLeft, 227);
+    expect(session.captures.last, false);
+    // Returning from Accessibility Settings activates legacy capture only
+    // while a controllable remote desktop is focused.
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    session.shortcutService = true;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(session.captures.last, true);
+    await chord(LogicalKeyboardKey.altLeft, 227);
+    input.sent.clear();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.tab);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(session.captures.last, false);
+    expect(input.sent, [227, 43, -43, -227]);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.tab);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    session.shortcutService = false;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
     expect(session.captures.last, false);
     session.ffiModel.pi.platform = kPeerPlatformWindows;
     await chord(LogicalKeyboardKey.altLeft, 226);

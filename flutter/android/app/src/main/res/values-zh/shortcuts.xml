@@ -1,0 +1,4 @@
+<resources>
+    <string name="shortcut_service_name">RustDeskHD 键盘快捷键</string>
+    <string name="shortcut_service_description">仅在远程桌面获得焦点且允许控制时过滤实体键盘事件，转发 Alt、Meta 及其与 Tab 的组合键。不记录按键内容。使用 Alt+Tab 切换 Mac 应用时，请在显示设置中开启 Command ⇄ Option。</string>
+</resources>
