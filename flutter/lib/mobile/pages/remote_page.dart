@@ -1148,6 +1148,18 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
       wrap('Tab', () {
         inputModel.inputKey('VK_TAB');
       }),
+      if (isAndroid &&
+          (isMac || isWin) &&
+          !inputModel.isViewOnly &&
+          inputModel.keyboardPerm &&
+          !gFFI.chatModel.softKeyboardRequested.value)
+        wrap(isMac ? 'Cmd+Tab' : 'Alt+Tab', () {
+          if (ModalRoute.of(context)?.isCurrent == true &&
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed) {
+            unawaited(switchRemoteApp(gFFI));
+          }
+        }),
       wrap('Home', () {
         inputModel.inputKey('VK_HOME');
       }),
@@ -1660,6 +1672,57 @@ TTextMenu? getResolutionMenu(FFI ffi, String id) {
       });
     },
   );
+}
+
+Future<void> switchRemoteApp(FFI ffi) async {
+  final model = ffi.ffiModel;
+  final mac = model.pi.platform == kPeerPlatformMacOS;
+  if (ffi.closed ||
+      ffi.connType != ConnType.defaultConn ||
+      !model.pi.isSet.value ||
+      model.waitForFirstImage.value ||
+      model.viewOnly ||
+      !model.keyboard ||
+      ffi.chatModel.chatWindowOverlayEntry != null ||
+      (!mac && model.pi.platform != kPeerPlatformWindows)) return;
+
+  final keyboard = HardwareKeyboard.instance;
+  final swap = mac &&
+      bind.sessionGetToggleOptionSync(
+          sessionId: ffi.sessionId, arg: 'allow_swap_key');
+  if (keyboard.isLogicalKeyPressed(LogicalKeyboardKey.tab) ||
+      (keyboard.isAltPressed && mac) ||
+      (keyboard.isControlPressed && !swap) ||
+      (keyboard.isMetaPressed && (!mac || swap))) return;
+
+  Future<void> send(String name, {bool? down}) {
+    return bind.sessionInputKey(
+        sessionId: ffi.sessionId,
+        name: name,
+        down: down ?? false,
+        press: down == null,
+        alt: !mac,
+        ctrl: swap,
+        shift: ffi.inputModel.shift || keyboard.isShiftPressed,
+        command: mac && !swap);
+  }
+
+  // Windows synthesizes missing modifiers for a legacy press. macOS only
+  // attaches flags to Tab, so finish with a real Command release if we own it.
+  bool commandHeld() => swap ? keyboard.isControlPressed : keyboard.isMetaPressed;
+  if (!mac || commandHeld()) {
+    await send('VK_TAB');
+    return;
+  }
+  final modifier = swap ? 'VK_CONTROL' : 'Meta';
+  await send(modifier, down: true);
+  try {
+    if (!ffi.closed && model.keyboard && !model.viewOnly) {
+      await send('VK_TAB');
+    }
+  } finally {
+    if (!commandHeld()) await send(modifier, down: false);
+  }
 }
 
 void sendPrompt(bool isMac, String key) {
